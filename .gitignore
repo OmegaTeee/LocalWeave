@@ -33,6 +33,7 @@ configs/mcp-servers.json
 .DS_Store
 # .vscode/
 .idea/
+.serena/
 
 # Packages are part of this repo (override global ignore of **/packages/*)
 !packages/
