@@ -28,7 +28,16 @@ else
 fi
 
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$PLIST"
+# Supervisor shutdown is slow (~seconds); bootstrap can race it (I/O error) — retry
+for _try in 1 2 3 4 5; do
+  if launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null; then
+    break
+  fi
+  sleep 3
+  if [[ "$_try" == 5 ]]; then
+    launchctl bootstrap "gui/$(id -u)" "$PLIST"
+  fi
+done
 echo "bootstrapped $LABEL (auto-start at login, KeepAlive)"
 
 # Verify the router answers on its configured port (from deploy .env, default 9100)
