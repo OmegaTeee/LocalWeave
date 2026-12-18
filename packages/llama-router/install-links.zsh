@@ -15,6 +15,7 @@ for f in load-model.sh unload-model.sh router-status.sh router-restart.sh model-
 done
 
 # presets.ini is a template (${HOME} placeholders llama-server does not expand) — render it
+rm -f "$RUNTIME/presets.ini"
 sed "s|\${HOME}|$HOME|g" "$SRC/presets.ini" > "$RUNTIME/presets.ini"
 echo "rendered $RUNTIME/presets.ini"
 
