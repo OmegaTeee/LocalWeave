@@ -1,0 +1,9 @@
+{
+  "keys": {
+    "replace-with-generated-token": {
+      "client": "default",
+      "enhance": true,
+      "description": "Default local client bearer token"
+    }
+  }
+}

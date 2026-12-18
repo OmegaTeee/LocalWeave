@@ -1,0 +1,78 @@
+[build-system]
+requires = ["setuptools>=75.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "localweave"
+version = "2.0.0"
+description = "Local MCP router, prompt enhancer, OpenAI-compatible proxy, and agent harness suite"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "httpx>=0.28.0",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.7.0",
+    "jinja2>=3.1.6",
+    "python-multipart>=0.0.9",
+    "keyring>=25.0.0",
+    "structlog>=25.0.0",
+    "aiosqlite>=0.20.0",
+    "markdown2>=2.5.0",
+    "prometheus_client>=0.20.0",
+    "fastmcp>=2.14.0,<5",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.9.0",
+    "mypy>=1.14.0",
+]
+
+[project.scripts]
+localweave = "localweave.main:run"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"localweave.dashboard" = ["templates/**/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = ["-v", "--tb=short", "--strict-markers"]
+markers = [
+    "integration: marks tests as integration tests",
+    "unit: marks tests as fast unit tests",
+    "slow: marks tests as slow",
+]
+
+[tool.coverage.run]
+source = ["src/localweave"]
+omit = ["tests/*", "*/__pycache__/*"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501", "B008"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["localweave"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+check_untyped_defs = true
+ignore_missing_imports = true

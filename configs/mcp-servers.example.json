@@ -1,0 +1,38 @@
+{
+  "servers": {
+    "memory": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-memory"],
+      "env": {},
+      "auto_start": true,
+      "restart_on_failure": true,
+      "description": "Knowledge graph persistent memory server"
+    },
+    "sequential-thinking": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-sequential-thinking"],
+      "env": {},
+      "auto_start": false,
+      "restart_on_failure": true,
+      "description": "Structured step-by-step reasoning server"
+    },
+    "context7": {
+      "command": "npx",
+      "args": ["-y", "@upstash/context7-mcp"],
+      "env": {},
+      "auto_start": false,
+      "restart_on_failure": true,
+      "description": "Up-to-date library documentation lookup"
+    },
+    "cli-coder": {
+      "command": "python3",
+      "args": ["packages/cli-coder-mcp/server.py"],
+      "env": {
+        "LLAMA_ROUTER_URL": "http://127.0.0.1:9180"
+      },
+      "auto_start": false,
+      "restart_on_failure": true,
+      "description": "Read-only local repo inspection and doc drafting"
+    }
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "enabled": true,
+  "trigger": "immediate",
+  "copy_fallback": true,
+  "opacity": 1.0,
+  "blacklist": [
+    "com.apple.finder",
+    "com.apple.keychainaccess",
+    "com.1password.1password"
+  ],
+  "actions": [
+    {
+      "id": "translate",
+      "title": "Translate",
+      "symbol": "character.bubble",
+      "prompt": "Detect the language of this text. If it is English, translate it to German. Otherwise translate it to English. Reply with only the translation:\n\n{{selection}}",
+      "model": "daemon",
+      "max_tokens": 800,
+      "output": "view"
+    },
+    {
+      "id": "explain",
+      "title": "Explain",
+      "symbol": "lightbulb",
+      "prompt": "Explain this clearly and concisely for a smart non-specialist reader:\n\n{{selection}}",
+      "model": "daemon",
+      "max_tokens": 800,
+      "output": "view"
+    },
+    {
+      "id": "summarize",
+      "title": "Summarize",
+      "symbol": "text.alignleft",
+      "prompt": "Summarize this in at most 3 sentences. Reply with only the summary:\n\n{{selection}}",
+      "model": "daemon",
+      "max_tokens": 800,
+      "output": "view"
+    },
+    {
+      "id": "refine",
+      "title": "Refine",
+      "symbol": "wand.and.stars",
+      "prompt": "Rewrite this for better flow and professionalism, preserving meaning. Reply with only the rewritten text:\n\n{{selection}}",
+      "model": "daemon",
+      "max_tokens": 800,
+      "output": "view"
+    },
+    {
+      "id": "fixgrammar",
+      "title": "Fix Grammar",
+      "symbol": "checkmark.seal",
+      "prompt": "Correct only grammar, spelling, and punctuation. Reply with only the corrected text:\n\n{{selection}}",
+      "model": "daemon",
+      "max_tokens": 800,
+      "output": "view"
+    },
+    {
+      "id": "extract",
+      "title": "Extract JSON",
+      "symbol": "curlybraces",
+      "prompt": "Extract all structured facts (names, numbers, dates, contacts) from this text as a single JSON object. Reply with ONLY the JSON object:\n\n{{selection}}",
+      "model": "daemon",
+      "max_tokens": 800,
+      "output": "view"
+    },
+    {
+      "id": "search",
+      "title": "Search",
+      "symbol": "magnifyingglass",
+      "prompt": "",
+      "model": "daemon",
+      "max_tokens": 10,
+      "output": "openurl",
+      "url_template": "https://www.google.com/search?q={{selection}}"
+    },
+    {
+      "id": "copy",
+      "title": "Copy",
+      "symbol": "doc.on.doc",
+      "prompt": "",
+      "model": "daemon",
+      "max_tokens": 10,
+      "output": "copy"
+    },
+    {
+      "id": "ask",
+      "title": "Ask…",
+      "symbol": "questionmark.bubble",
+      "prompt": "",
+      "model": "daemon",
+      "max_tokens": 1200,
+      "output": "ask"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+[
+  {
+    "id": "cb-lifecycle",
+    "question": "how does the circuit breaker open and recover?",
+    "contains_any": [["half_open"], ["3 failures", "threshold"], ["30s", "30 seconds", "recovery timeout"]],
+    "regex": "\\[.+:\\d+-\\d+\\]",
+    "min_rag": 1
+  },
+  {
+    "id": "orchestrator-model",
+    "question": "which model does the LocalWeave orchestrator use?",
+    "contains_any": [["lfm2"]],
+    "min_rag": 0
+  },
+  {
+    "id": "daemon-model",
+    "question": "which model is behind the daemon alias in the llama-router presets?",
+    "contains_any": [["1.2b-tool", "1.2b tool", "lfm2-1.2b"]],
+    "min_rag": 0
+  },
+  {
+    "id": "fleet-servers-api",
+    "question": "how do I list and start MCP servers through the LocalWeave API?",
+    "contains_any": [["/servers"], ["start"]],
+    "regex": "\\[.+:\\d+-\\d+\\]",
+    "min_rag": 1
+  },
+  {
+    "id": "selection-work",
+    "question": "where did we leave off on the selection assistant work?",
+    "contains_any": [["selection"]],
+    "min_rag": 0,
+    "min_memory": 0
+  },
+  {
+    "id": "deja-recall",
+    "question": "what did previous agent sessions decide about circuit breaker failure thresholds?",
+    "contains_any": [["threshold"]],
+    "regex": "(?i)(codex|claude|opencode)",
+    "min_rag": 0
+  },
+  {
+    "id": "latest-plans",
+    "question": "what are the latest plans in localweave?",
+    "contains_any": [["rag-dashboard"], ["project-intel"]],
+    "regex": "\\[doc:[^\\]]+\\]",
+    "min_rag": 0
+  },
+  {
+    "id": "stale-docs",
+    "question": "are any user docs stale, and which ones?",
+    "contains_any": [["stale"]],
+    "regex": "\\[doc:[^\\]]+\\]"
+  }
+]

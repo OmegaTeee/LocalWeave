@@ -1,0 +1,27 @@
+# Documented Components
+
+## Core Package (`src/localweave/`)
+
+* **`config/`**: `Settings` (`BaseSettings` resolving `config_dir` and `data_dir` without hardcoded workspace paths) and `EnhancementRulesStore` (mtime-cached `enhancement-rules.json` reader shared by `EnhancementService` and `/clients/*`).
+* **`container.py` & `main.py`**: `AppContainer` dataclass and `create_app()` FastAPI factory.
+* **`servers/`**: `ServerRegistry`, `Supervisor` (subprocess lifecycle & 10s health loop), `FastMCPBridge` (`StdioTransport`), and `build_mcp_gateway`.
+* **`enhancement/`**: `EnhancementService`, `LLMClient`, and `TokenBudget` (4,096-token enhancement input cap).
+* **`orchestrator/`**: `OrchestratorAgent` and `IntentCategory` pre-enhancement intent classifier.
+* **`openai_compat/`**: `/v1/chat/completions`, `/v1/responses`, `/v1/models`, and `ApiKeyManager` bearer auth.
+* **`memory/`**: `SessionStorage` (SQLite + FTS5 BM25 scoped by `client_id`), `MemoryMCPClient` (in-process `Supervisor` dispatch with HTTP fallback), and `/sessions` router.
+* **`tool_registry/`**: `ToolRegistryStorage` for caching and archiving `tools/list` snapshots.
+* **`resilience/`**: `CircuitBreaker` and `CircuitBreakerRegistry`.
+* **`cache/`**: L1 in-memory LRU + L2 SQLite write-through (`PersistentCache`, `PersistentEnhancementCache`).
+* **`routes/`**: `health`, `servers`, `clients`, `mcp_proxy`, `enhancement`, `audit`, `pipelines`.
+* **`dashboard/`**: HTMX + Jinja2 observability UI (`templates/`).
+* **`security/`**: `audit.py` (structlog JSON), `audit_integrity.py` (SHA256 checksums), `security_alerts.py`, and `keyring_manager.py`.
+
+## Bridge & Standalone Packages
+
+* **`bridge/`**: Node ESM stdio MCP bridge (`localweave-bridge.js`, `bridge-result.js`).
+* **`packages/rag/`**: `localweave-rag` (`localweave-rag-mcp` + `ragctl` CLI).
+* **`packages/cli-coder-mcp/`**: Read-only local repo & doc-drafting MCP server.
+* **`packages/llm-daemon-mcp/`**: Small-text transform & route-classification MCP server.
+* **`packages/ornith-harness/`**: Grounded Q&A & stale-doc cleanup CLI harness (`harness.py`) and agent skills (`skills/`).
+* **`packages/llama-router/`**: Genericized `llama-server` multi-model presets and launchd `.plist.template` files.
+* **`packages/selection-assistant/`**: Genericized macOS SwiftUI `SelectionDaemon` app and launchd `.plist.template`.

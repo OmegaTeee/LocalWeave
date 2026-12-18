@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+
+# Node
+node_modules/
+
+# Swift
+.build/
+
+# Runtime & local secrets
+.env
+*.db
+*.db-wal
+*.db-shm
+*.log
+configs/api-keys.json
+configs/mcp-servers.json
+
+# OS / Editor
+.DS_Store
+# .vscode/
+.idea/
+
+# Packages are part of this repo (override global ignore of **/packages/*)
+!packages/
+!packages/**

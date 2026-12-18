@@ -1,0 +1,43 @@
+{
+  "model_profiles": {
+    "daemon": "lfm2",
+    "coder": "qwen3-coder",
+    "instruct": "phi-4-mini-instruct"
+  },
+  "default": {
+    "system_prompt": "Refine and clarify the user's prompt while preserving all technical intent, constraints, and code identifiers.",
+    "temperature": 0.3,
+    "max_tokens": 1024,
+    "privacy_level": "local_only",
+    "model_profile": "instruct",
+    "tool_profile": {
+      "disclosure": "full",
+      "tier1_servers": []
+    }
+  },
+  "clients": {
+    "claude-desktop": {
+      "privacy_level": "local_only",
+      "model_profile": "instruct",
+      "tool_profile": {
+        "disclosure": "progressive",
+        "tier1_servers": ["memory", "sequential-thinking"]
+      }
+    },
+    "vscode": {
+      "privacy_level": "local_only",
+      "model_profile": "coder",
+      "tool_profile": {
+        "disclosure": "progressive",
+        "tier1_servers": ["memory", "context7"]
+      }
+    },
+    "system": {
+      "system_prompt": "You are a concise technical summarization assistant. Keep summaries factual and under 200 words.",
+      "temperature": 0.2,
+      "max_tokens": 512,
+      "privacy_level": "local_only",
+      "model_profile": "daemon"
+    }
+  }
+}

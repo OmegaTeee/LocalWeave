@@ -1,0 +1,8 @@
+{
+  "default_cloud_model": "deepseek/deepseek-r1-0528:free",
+  "mappings": {
+    "lfm2": "deepseek/deepseek-r1-0528:free",
+    "qwen3": "qwen/qwen3-235b-a22b:free",
+    "phi-4-mini-instruct": "meta-llama/llama-3.3-70b-instruct:free"
+  }
+}
