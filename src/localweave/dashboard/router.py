@@ -473,8 +473,11 @@ def create_dashboard_router(
         from pathlib import Path
 
         settings = get_settings()
+        _rules = Path(settings.enhancement_rules_config)
         rules_path = (
-            Path(settings.workspace_root) / "app" / settings.enhancement_rules_config
+            _rules
+            if _rules.is_absolute()
+            else Path(settings.workspace_root) / _rules
         )
 
         rows = []

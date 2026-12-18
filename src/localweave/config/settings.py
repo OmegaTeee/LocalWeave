@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     # Directories
     config_dir: str = "configs"
     data_dir: str = ""
+    workspace_root: str = ""
 
     # Cache
     cache_max_size: int = 1000
@@ -90,6 +91,8 @@ class Settings(BaseSettings):
         return str(base / path)
 
     def model_post_init(self, __context: object) -> None:
+        if not self.workspace_root:
+            self.workspace_root = str(Path.cwd())
         if not self.data_dir:
             self.data_dir = str(Path.home() / ".localweave")
 
