@@ -297,15 +297,29 @@ def cli_coder_stdio_call(tool: str, arguments: dict, timeout: float = 900):
     """Direct stdio JSON-RPC to cli-coder (bypasses the fleet proxy's 30s
     bridge timeout, which Ornith-backed drafting routinely exceeds)."""
     repo = Path(__file__).resolve().parents[2]
-    server = repo / "utilities/cli-coder-mcp/server.py"
-    venv_py = repo / "app/.venv/bin/python"
-    py = str(venv_py) if venv_py.exists() else sys.executable
+    server = repo / "packages" / "cli-coder-mcp" / "server.py"
+    venv_candidates = [
+        repo / ".venv" / "bin" / "python",
+        Path.home() / ".local" / "share" / "localweave" / ".venv" / "bin" / "python",
+    ]
+    py = next((str(p) for p in venv_candidates if p.exists()), sys.executable)
     env = dict(os.environ, LLAMA_ROUTER_URL=ROUTER_URL)
     proc = subprocess.Popen([py, str(server)], stdin=subprocess.PIPE,
-                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True, bufsize=1, env=env)
     responses: dict[int, dict] = {}
     lock = threading.Lock()
+    stderr_tail: list[str] = []
+
+    def err_reader() -> None:
+        try:
+            for line in proc.stderr:  # type: ignore[union-attr]
+                stderr_tail.append(line.rstrip())
+                del stderr_tail[:-20]
+        except Exception:
+            pass
+
+    threading.Thread(target=err_reader, daemon=True).start()
 
     def reader() -> None:
         for line in proc.stdout:  # type: ignore[union-attr]
@@ -331,7 +345,12 @@ def cli_coder_stdio_call(tool: str, arguments: dict, timeout: float = 900):
                 if cid in responses:
                     return responses[cid]
             time.sleep(0.1)
-        raise TimeoutError(f"cli-coder {method} timed out after {timeout}s")
+        rc = proc.poll()
+        tail = stderr_tail[-1] if stderr_tail else ""
+        raise TimeoutError(
+            f"cli-coder {method} timed out after {timeout}s "
+            f"(rc={rc}, server={server}, py={py}, last_stderr={tail!r})"
+        )
 
     try:
         call(1, "initialize", {"protocolVersion": "2024-11-05", "capabilities": {},
@@ -434,11 +453,20 @@ def serena_python() -> str | None:
 
 def fleet_serena_projects() -> dict[str, str]:
     repo = Path(__file__).resolve().parents[2]
-    cfg_path = repo / "app/configs/mcp-servers.json"
+    # Real fleet config is gitignored; look in-repo first, then the deploy tree.
+    candidates = [
+        repo / "configs" / "mcp-servers.json",
+        Path.home() / ".local" / "share" / "localweave" / "configs" / "mcp-servers.json",
+    ]
     projects: dict[str, str] = {}
-    try:
-        cfg = json.loads(cfg_path.read_text())
-    except Exception:
+    cfg = None
+    for cfg_path in candidates:
+        try:
+            cfg = json.loads(cfg_path.read_text())
+            break
+        except Exception:
+            continue
+    if cfg is None:
         return projects
     for name, entry in (cfg.get("servers") or {}).items():
         if not name.startswith("serena-") or not isinstance(entry, dict):
@@ -556,8 +584,9 @@ def cmd_serena(args) -> int:
             p = Path(spec).expanduser()
             if p.is_dir():
                 projects[p.name] = str(p)
-            elif spec in fleet_projects:
-                projects[spec] = fleet_projects[spec]
+            elif spec in fleet_projects or spec.lower() in fleet_projects:
+                key = spec if spec in fleet_projects else spec.lower()
+                projects[key] = fleet_projects[key]
             else:
                 projects[spec] = str(Path.home() / "workspaces" / spec)
     else:

@@ -155,7 +155,7 @@ ornith-harness serena fontforge --health   # + timed `serena project health-chec
 ```
 
 Read-only. Projects default to the LocalWeave fleet entries
-(`serena-*` in `app/configs/mcp-servers.json`); positional names/paths
+(`serena-*` in `configs/mcp-servers.json (deploy tree)`); positional names/paths
 filter or extend the list. Per project it reports fleet status, language
 servers and ignored-path count from `.serena/project.yml`, cache size and
 index age (newest cache mtime), and memory count — plus whether the

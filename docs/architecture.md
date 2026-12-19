@@ -31,6 +31,24 @@ All route factories (`create_*_router`) receive getter callables bound to `app.s
 1. **FastMCP Streamable HTTP Gateway (`/mcp-direct/mcp`)**: Aggregates enabled MCP servers behind a single standard MCP HTTP endpoint (`src/localweave/servers/mcp_gateway.py`).
 2. **JSON-RPC Proxy (`/mcp/{server}/{path}`) + Node Stdio Bridge (`bridge/localweave-bridge.js`)**: Provides circuit-breaker-guarded, tool-registry-cached JSON-RPC dispatch for stdio clients, with progressive tool disclosure (`discover_tools`, `load_server_tools`) and `inputSchema` minification.
 
+## Deployment (macOS)
+
+XDG-style layout on the reference machine:
+
+| Concern | Location |
+| --- | --- |
+| Code + config (deploy clone) | `~/.local/share/localweave` (`configs/`, `.env` at its root; canonical git repo may live elsewhere) |
+| Runtime data/state (SQLite DBs, audit log, RAG data) | `~/.local/state/localweave` (`DATA_DIR`) |
+| Llama runtime staging + logs | `~/.llama-router` (model symlinks, logs; canonical presets/scripts symlinked from `packages/llama-router/`) |
+| Core router | launchd `com.localweave.router`, port **9100** (`launchd/install.zsh`) |
+| Llama router | launchd `com.localweave.llama-router`, port **9180** (`packages/llama-router/install-links.zsh`) |
+
+Notes:
+
+* The core router's `WorkingDirectory` is the deploy tree, so the relative `.env` file (`Settings` `env_file=".env"`) and `configs/` resolve regardless of where `launchctl` starts it. `Settings.workspace_root` (default: process cwd) is the base for supervisor subprocess cwd and dashboard guide/token-budget paths.
+* Log rotation is handled by newsyslog (`/etc/newsyslog.d/com.localweave.conf`, rendered from `launchd/newsyslog.conf.template`): launchd holds the log fd from spawn, so a rotated file keeps receiving writes until the next kickstart/restart reopens the fresh path.
+* There is no launchd dependency ordering between the router and llama-router; at boot the router's LLM health may report down briefly until 9180 answers (circuit breakers absorb this).
+
 ## Privacy & Resilience Boundaries
 
 * **PrivacyLevel**: `local_only` (never leaves localhost), `free_ok` (may fall back to OpenRouter free tier), `any`.

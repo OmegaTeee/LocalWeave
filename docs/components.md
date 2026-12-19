@@ -2,7 +2,7 @@
 
 ## Core Package (`src/localweave/`)
 
-* **`config/`**: `Settings` (`BaseSettings` resolving `config_dir` and `data_dir` without hardcoded workspace paths) and `EnhancementRulesStore` (mtime-cached `enhancement-rules.json` reader shared by `EnhancementService` and `/clients/*`).
+* **`config/`**: `Settings` (`BaseSettings` resolving `config_dir`, `data_dir`, and `workspace_root` — default cwd, env-overridable via `WORKSPACE_ROOT` — without hardcoded workspace paths) and `EnhancementRulesStore` (mtime-cached `enhancement-rules.json` reader shared by `EnhancementService` and `/clients/*`).
 * **`container.py` & `main.py`**: `AppContainer` dataclass and `create_app()` FastAPI factory.
 * **`servers/`**: `ServerRegistry`, `Supervisor` (subprocess lifecycle & 10s health loop), `FastMCPBridge` (`StdioTransport`), and `build_mcp_gateway`.
 * **`enhancement/`**: `EnhancementService`, `LLMClient`, and `TokenBudget` (4,096-token enhancement input cap).
@@ -25,3 +25,10 @@
 * **`packages/ornith-harness/`**: Grounded Q&A & stale-doc cleanup CLI harness (`harness.py`) and agent skills (`skills/`).
 * **`packages/llama-router/`**: Genericized `llama-server` multi-model presets and launchd `.plist.template` files.
 * **`packages/selection-assistant/`**: Genericized macOS SwiftUI `SelectionDaemon` app and launchd `.plist.template`.
+
+## Deployment (macOS launchd, `launchd/`)
+
+* **`launchd/com.localweave.router.plist.template`**: core router service (`com.localweave.router`, auto-start at login + KeepAlive, `WorkingDirectory` at the deploy tree so relative `.env`/`configs` resolve, logs to `~/.local/state/localweave/localweave.log`).
+* **`launchd/install.zsh`**: renders `${HOME}` placeholders, installs `/etc/newsyslog.d/com.localweave.conf` when passwordless sudo is available (otherwise prints the one-time sudo command), bootout/bootstraps the service (with bootstrap retry for the slow-shutdown race), and verifies health on the `PORT` from the deploy `.env`.
+* **`launchd/newsyslog.conf.template`**: log rotation for the core, llama-router, and hf-link logs (10 MB / 50 MB thresholds, keep 5 gzipped).
+* Kickstart: `launchctl kickstart -k gui/$(id -u)/com.localweave.router` (llama-router: `com.localweave.llama-router`, installed by `packages/llama-router/install-links.zsh`).

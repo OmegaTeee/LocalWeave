@@ -84,5 +84,5 @@ the whole server.
 - Approval-gated mutating tier: `git_add`, `git_commit` (confirm param),
   allowlisted `run_command` with argv validation + denylist.
 - File-ingesting transforms added (`summarize_file`, `extract_fields_file`); shared helpers with `llm-daemon-mcp` still duplicated.
-- Registration in localweave's MCP fleet (`app/configs/mcp-servers.json`)
+- Registration in localweave's MCP fleet (`configs/mcp-servers.json (deploy tree)`)
   so bridge clients get it through the router like `qwenstack-rag`.

@@ -44,3 +44,58 @@ pytest
 | Selection Assistant | [`packages/selection-assistant/`](packages/selection-assistant/) | Genericized macOS SwiftUI text-selection utility templates |
 
 See [docs/architecture.md](docs/architecture.md) and [docs/components.md](docs/components.md) for detailed component documentation.
+
+## Deployment and Operations
+
+LocalWeave runs as a set of local services. On macOS the core router and LLM-related daemons are managed via launchd.
+
+### Network Endpoints
+
+| Service | Port | Notes |
+| --- | --- | --- |
+| Core Router | 9100 | Default HOST `127.0.0.1` |
+| llama.cpp Router | 9180 | Owned by the LocalWeave templates in `packages/llama-router` |
+
+### Filesystem Layout
+
+| Purpose | Path |
+| --- | --- |
+| Code + config | `~/.local/share/localweave` |
+| Runtime data/state (`DATA_DIR`) | `~/.local/state/localweave` |
+| Llama runtime staging/logs | `~/.llama-router` |
+
+### Launchd Services
+
+| Service | Installer | Notes |
+| --- | --- | --- |
+| `com.localweave.router` | `launchd/install.zsh` | Auto-starts at login |
+| `com.localweave.llama-router` | `packages/llama-router/install-links.zsh` | — |
+| `com.localweave.hf-link-models` | `packages/llama-router/install-links.zsh` | — |
+
+### Installation
+
+Install the launchd services and model links from the repository:
+
+```bash
+# Core router service (auto-starts at login)
+./launchd/install.zsh
+
+# Llama router + Hugging Face model links
+./packages/llama-router/install-links.zsh
+```
+
+### Operations
+
+- **Auto-start:** `com.localweave.router` starts automatically at login.
+- **Kickstart:** If a service needs to be restarted manually, kickstart it with:
+
+  ```bash
+  launchctl kickstart -k gui/$(id -u)/com.localweave.router
+  launchctl kickstart -k gui/$(id -u)/com.localweave.llama-router
+  ```
+
+- **Log rotation:** Managed via `/etc/newsyslog.d/com.localweave.conf`, rendered by `install.zsh`.
+
+### Note on PromptHub
+
+PromptHub is retired and replaced by LocalWeave.
