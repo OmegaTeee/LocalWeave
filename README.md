@@ -1,5 +1,7 @@
 # LocalWeave
 
+[![CI](https://github.com/OmegaTeee/LocalWeave/actions/workflows/ci.yml/badge.svg)](https://github.com/OmegaTeee/LocalWeave/actions/workflows/ci.yml)
+
 A local, privacy-first MCP router, prompt enhancer, OpenAI-compatible `/v1/` proxy, and agent harness suite.
 
 ## Quickstart
@@ -86,6 +88,16 @@ Install the launchd services and model links from the repository:
 ```
 
 Set `LLAMA_SERVER_BIN` before running `install-links.zsh` if `llama-server` is not at `~/llama.cpp/build/bin/llama-server`. Re-running it is safe: a service is reloaded only if it isn't loaded or its plist (or, for llama-router, `presets.ini`) changed, so loaded models aren't dropped. Use `--reload` to force a reload, or `--no-load` to only render and link.
+
+### Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push to `main` and on pull requests:
+
+* `ruff check src tests` and `pytest` on Python 3.11 and 3.13
+* `node --test bridge/`
+* `zsh -n` syntax checks for `scripts/`, `launchd/`, and `packages/*/` installers
+
+The `packages/rag` tests are not run in CI, because they need torch and sentence-transformers.
 
 ### Deploying changes
 
