@@ -28,7 +28,7 @@ from localweave.openai_compat import create_openai_compat_router
 from localweave.openai_compat.auth import ApiKeyManager
 from localweave.orchestrator import get_orchestrator_agent
 from localweave.pipelines import DocumentationPipeline
-from localweave.resilience import CircuitBreakerRegistry
+from localweave.resilience import CircuitBreakerConfig, CircuitBreakerRegistry
 from localweave.routes.audit import create_audit_router
 from localweave.routes.clients import create_clients_router
 from localweave.routes.enhancement import create_enhancement_router
@@ -50,6 +50,16 @@ logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
+
+
+def build_circuit_breaker_registry(settings: Settings) -> CircuitBreakerRegistry:
+    """Per-server breaker registry configured from CB_* settings."""
+    return CircuitBreakerRegistry(
+        CircuitBreakerConfig(
+            failure_threshold=settings.cb_failure_threshold,
+            recovery_timeout=float(settings.cb_recovery_timeout),
+        )
+    )
 
 
 async def _mount_gateway(app: FastAPI, container: AppContainer) -> None:
@@ -140,7 +150,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         await _mount_gateway(app_instance, container)
 
-        container.circuit_breakers = CircuitBreakerRegistry()
+        container.circuit_breakers = build_circuit_breaker_registry(cfg)
 
         llm_config = LLMConfig(
             base_url=f"http://{cfg.llm_host}:{cfg.llm_port}/v1",
