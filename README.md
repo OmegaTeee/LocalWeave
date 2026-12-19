@@ -69,8 +69,8 @@ LocalWeave runs as a set of local services. On macOS the core router and LLM-rel
 | Service | Installer | Notes |
 | --- | --- | --- |
 | `com.localweave.router` | `launchd/install.zsh` | Auto-starts at login, KeepAlive; installer loads it and waits for `/health` |
-| `com.localweave.llama-router` | `packages/llama-router/install-links.zsh` | `llama-server` on 9180, RunAtLoad + KeepAlive; installer only renders the plist |
-| `com.localweave.hf-link-models` | `packages/llama-router/install-links.zsh` | Runs at load and every 15 min (`StartInterval` 900); installer only renders the plist |
+| `com.localweave.llama-router` | `packages/llama-router/install-links.zsh` | `llama-server` on 9180, RunAtLoad + KeepAlive; installer loads it and waits for `/v1/models` |
+| `com.localweave.hf-link-models` | `packages/llama-router/install-links.zsh` | Runs at load and every 15 min (`StartInterval` 900); installer loads it |
 
 ### Installation
 
@@ -80,17 +80,12 @@ Install the launchd services and model links from the repository:
 # Core router service (auto-starts at login)
 ./launchd/install.zsh
 
-# Llama router + Hugging Face model links (renders plists, links scripts)
+# Llama router + Hugging Face model links: renders plists, links scripts,
+# loads both services, waits for llama-router on 9180
 ./packages/llama-router/install-links.zsh
-
-# install-links.zsh does not load the llama services; (re)load them:
-for s in com.localweave.llama-router com.localweave.hf-link-models; do
-  launchctl bootout gui/$(id -u)/$s 2>/dev/null
-  launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/$s.plist
-done
 ```
 
-Set `LLAMA_SERVER_BIN` before running `install-links.zsh` if `llama-server` is not at `~/llama.cpp/build/bin/llama-server`.
+Set `LLAMA_SERVER_BIN` before running `install-links.zsh` if `llama-server` is not at `~/llama.cpp/build/bin/llama-server`. Re-running it is safe: a service is reloaded only if it isn't loaded or its plist (or, for llama-router, `presets.ini`) changed, so loaded models aren't dropped. Use `--reload` to force a reload, or `--no-load` to only render and link.
 
 ### Deploying changes
 

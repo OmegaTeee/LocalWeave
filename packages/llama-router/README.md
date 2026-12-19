@@ -24,7 +24,7 @@ local path. Symlinks mean zero duplicated disk usage.
 
 ## Component inventory
 
-Canonical sources live in this directory (repo); `~/.llama-router/` holds only runtime state (staging symlinks, logs, backups) plus compatibility symlinks to the files here. Run `install-links.zsh` to (re)create them. Start with `USER-GUIDE.md` in this directory for the operator-facing walkthrough of daily commands, OpenCode usage, and the doc-maintenance workflow.
+Canonical sources live in this directory (repo); `~/.llama-router/` holds only runtime state (staging symlinks, logs, backups) plus compatibility symlinks to the files here. Run `install-links.zsh` to (re)create them and load the launchd services (safe to re-run: unchanged services are left running; `--reload` forces, `--no-load` skips). Start with `USER-GUIDE.md` in this directory for the operator-facing walkthrough of daily commands, OpenCode usage, and the doc-maintenance workflow.
 
 | Path | What it is |
 |---|---|
