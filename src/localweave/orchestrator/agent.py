@@ -30,7 +30,11 @@ from localweave.orchestrator.intent import (
     IntentCategory,
     OrchestratorResult,
 )
-from localweave.resilience import CircuitBreaker, CircuitBreakerConfig, CircuitBreakerError
+from localweave.resilience import (
+    CircuitBreaker,
+    CircuitBreakerConfig,
+    CircuitBreakerError,
+)
 
 logger = logging.getLogger(__name__)
 

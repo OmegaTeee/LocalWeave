@@ -107,12 +107,11 @@ class CircuitBreaker:
     @property
     def state(self) -> CircuitState:
         """Get current state, checking for automatic transitions."""
-        if self._stats.state == CircuitState.OPEN:
-            # Check if recovery timeout has passed
-            if self._stats.last_failure_time:
-                elapsed = time.time() - self._stats.last_failure_time
-                if elapsed >= self.config.recovery_timeout:
-                    return CircuitState.HALF_OPEN
+        # OPEN -> HALF_OPEN once the recovery timeout has passed
+        if self._stats.state == CircuitState.OPEN and self._stats.last_failure_time:
+            elapsed = time.time() - self._stats.last_failure_time
+            if elapsed >= self.config.recovery_timeout:
+                return CircuitState.HALF_OPEN
         return self._stats.state
 
     @property
@@ -163,11 +162,13 @@ class CircuitBreaker:
         self._stats.total_successes += 1
         self._stats.last_success_time = time.time()
 
-        if current_state == CircuitState.HALF_OPEN:
-            # Check if we should close the circuit
-            if self._stats.success_count >= self.config.success_threshold:
-                self._transition_to(CircuitState.CLOSED)
-                logger.info(f"Circuit '{self.name}' closed after recovery")
+        # Close the circuit once enough HALF_OPEN probes succeed
+        if (
+            current_state == CircuitState.HALF_OPEN
+            and self._stats.success_count >= self.config.success_threshold
+        ):
+            self._transition_to(CircuitState.CLOSED)
+            logger.info(f"Circuit '{self.name}' closed after recovery")
 
     def record_failure(self, error: Exception | None = None) -> None:
         """Record a failed call."""

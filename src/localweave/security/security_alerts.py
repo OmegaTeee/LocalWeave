@@ -211,22 +211,25 @@ class SecurityAlertManager:
 
         # A failed read of a credential that has never been read successfully
         # (by any client) looks like someone guessing key names.
-        if status == "failed" and action == "get":
-            if credential_key not in self._known_credentials:
-                return SecurityAlert(
-                    id=f"cred-probe-{now.timestamp()}",
-                    timestamp=now.isoformat(),
-                    severity=AlertSeverity.WARNING,
-                    alert_type="credential_probing",
-                    description=f"Attempted access to unknown credential: {credential_key}",
-                    details={
-                        "credential": credential_key,
-                        "action": action,
-                        "status": status,
-                    },
-                    client_id=client_id,
-                    client_ip=client_ip,
-                )
+        if (
+            status == "failed"
+            and action == "get"
+            and credential_key not in self._known_credentials
+        ):
+            return SecurityAlert(
+                id=f"cred-probe-{now.timestamp()}",
+                timestamp=now.isoformat(),
+                severity=AlertSeverity.WARNING,
+                alert_type="credential_probing",
+                description=f"Attempted access to unknown credential: {credential_key}",
+                details={
+                    "credential": credential_key,
+                    "action": action,
+                    "status": status,
+                },
+                client_id=client_id,
+                client_ip=client_ip,
+            )
 
         return None
 

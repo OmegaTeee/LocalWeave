@@ -148,10 +148,12 @@ class AuditIntegrityManager:
         if current.line_count < last_record.line_count:
             return False, f"Line count decreased: {last_record.line_count} -> {current.line_count} (possible truncation)"
 
-        if current.file_size == last_record.file_size:
-            # File hasn't grown - checksum should match
-            if current.sha256 != last_record.sha256:
-                return False, f"Checksum mismatch (file modified): {last_record.sha256[:16]}... != {current.sha256[:16]}..."
+        # File hasn't grown - checksum should match
+        if (
+            current.file_size == last_record.file_size
+            and current.sha256 != last_record.sha256
+        ):
+            return False, f"Checksum mismatch (file modified): {last_record.sha256[:16]}... != {current.sha256[:16]}..."
 
         # Integrity verified - save new checkpoint
         self.save_checksum(current)

@@ -126,7 +126,7 @@ def create_mcp_proxy_router(
                     await sup.start_server(server)
                 except Exception as e:
                     breaker.record_failure(e)
-                    raise HTTPException(503, f"Failed to auto-start server: {e}")
+                    raise HTTPException(503, f"Failed to auto-start server: {e}") from e
             else:
                 raise HTTPException(503, f"Server {server} is not running")
 

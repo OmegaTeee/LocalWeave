@@ -149,7 +149,9 @@ class ActivityLoggingMiddleware(BaseHTTPMiddleware):
         # Write to persistent log (async, with context preservation)
         # Get persistent log lazily to avoid circular dependency
         try:
-            from localweave.middleware.persistent_activity import persistent_activity_log
+            from localweave.middleware.persistent_activity import (
+                persistent_activity_log,
+            )
 
             if persistent_activity_log and persistent_activity_log._initialized:
                 # Await directly to preserve context (SQLite writes are fast)

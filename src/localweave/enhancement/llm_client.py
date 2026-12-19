@@ -302,7 +302,7 @@ class LLMClient:
                     raise LLMError(
                         f"LLM server returned non-JSON response "
                         f"(status {response.status_code}): {body_preview}"
-                    )
+                    ) from None
 
                 return ChatCompletionResponse(
                     id=data.get("id", ""),

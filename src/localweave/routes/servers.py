@@ -97,7 +97,7 @@ def create_servers_router(
             return {"message": f"Server {name} started", "status": "running"}
         except Exception as e:
             logger.error(f"Failed to start {name}: {e}")
-            raise HTTPException(500, f"Failed to start server: {e}")
+            raise HTTPException(500, f"Failed to start server: {e}") from e
 
     @router.post("/servers/{name}/stop")
     async def stop_server(name: str):
@@ -120,7 +120,7 @@ def create_servers_router(
             return {"message": f"Server {name} stopped", "status": "stopped"}
         except Exception as e:
             logger.error(f"Failed to stop {name}: {e}")
-            raise HTTPException(500, f"Failed to stop server: {e}")
+            raise HTTPException(500, f"Failed to stop server: {e}") from e
 
     @router.post("/servers/{name}/restart")
     async def restart_server(name: str):
@@ -142,7 +142,7 @@ def create_servers_router(
             return {"message": f"Server {name} restarted", "status": "running"}
         except Exception as e:
             logger.error(f"Failed to restart {name}: {e}")
-            raise HTTPException(500, f"Failed to restart server: {e}")
+            raise HTTPException(500, f"Failed to restart server: {e}") from e
 
     @router.post("/servers/install")
     async def install_server(request: InstallServerRequest):
@@ -178,7 +178,7 @@ def create_servers_router(
             }
         except Exception as e:
             logger.error(f"Failed to install {name}: {e}")
-            raise HTTPException(500, f"Failed to install server: {e}")
+            raise HTTPException(500, f"Failed to install server: {e}") from e
 
     @router.delete("/servers/{name}")
     async def remove_server(name: str):
@@ -201,6 +201,6 @@ def create_servers_router(
             return {"message": f"Server {name} removed"}
         except Exception as e:
             logger.error(f"Failed to remove {name}: {e}")
-            raise HTTPException(500, f"Failed to remove server: {e}")
+            raise HTTPException(500, f"Failed to remove server: {e}") from e
 
     return router

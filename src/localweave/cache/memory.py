@@ -35,11 +35,8 @@ def make_cache_key(data: dict | str) -> str:
     Returns:
         SHA-256 hash of the JSON-serialized data
     """
-    if isinstance(data, str):
-        content = data
-    else:
-        # Sort keys for deterministic serialization
-        content = json.dumps(data, sort_keys=True)
+    # Sort keys for deterministic serialization
+    content = data if isinstance(data, str) else json.dumps(data, sort_keys=True)
     return hashlib.sha256(content.encode()).hexdigest()[:16]
 
 

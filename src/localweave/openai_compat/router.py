@@ -19,7 +19,6 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.routing import APIRoute
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from localweave.security.audit import audit_event
 from localweave.enhancement.llm_client import (
     LLMClient,
     LLMConfig,
@@ -34,6 +33,7 @@ from localweave.openai_compat.models import (
     ChatCompletionRequest,
     ResponsesRequest,
 )
+from localweave.security.audit import audit_event
 
 logger = logging.getLogger(__name__)
 
@@ -280,7 +280,7 @@ def create_openai_compat_router(
         if breaker:
             try:
                 breaker.check()
-            except Exception:
+            except Exception as exc:
                 audit_event(
                     event_type="openai_proxy",
                     action="chat_completion",
@@ -297,7 +297,7 @@ def create_openai_compat_router(
                             "type": "server_error",
                         }
                     },
-                )
+                ) from exc
 
         # Enhancement: optionally enhance the last user message
         messages = [msg.copy() for msg in body.messages]
@@ -377,7 +377,7 @@ def create_openai_compat_router(
                         "type": "server_error",
                     }
                 },
-            )
+            ) from e
 
     @router.get("/api/version")
     async def api_version():
@@ -448,7 +448,7 @@ def create_openai_compat_router(
         if breaker:
             try:
                 breaker.check()
-            except Exception:
+            except Exception as exc:
                 audit_event(
                     event_type="openai_proxy",
                     action="responses",
@@ -465,7 +465,7 @@ def create_openai_compat_router(
                             "type": "server_error",
                         }
                     },
-                )
+                ) from exc
 
         # Translate Responses API input → Chat Completions messages
         messages = _translate_responses_to_messages(body.input, body.instructions)
@@ -1069,21 +1069,20 @@ async def _stream_with_breaker(
     try:
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(llm_client.config.timeout)
-        ) as client:
-            async with client.stream(
-                "POST",
-                f"{llm_client.config.base_url}/chat/completions",
-                json=payload,
-                headers=llm_client.config.extra_headers or {},
-            ) as response:
-                if response.is_error:
-                    await response.aread()
-                    raise LLMUpstreamError(
-                        response.status_code, upstream_error_message(response)
-                    )
-                async for line in response.aiter_lines():
-                    if line.strip():
-                        yield f"{line}\n\n"
+        ) as client, client.stream(
+            "POST",
+            f"{llm_client.config.base_url}/chat/completions",
+            json=payload,
+            headers=llm_client.config.extra_headers or {},
+        ) as response:
+            if response.is_error:
+                await response.aread()
+                raise LLMUpstreamError(
+                    response.status_code, upstream_error_message(response)
+                )
+            async for line in response.aiter_lines():
+                if line.strip():
+                    yield f"{line}\n\n"
         if breaker:
             breaker.record_success()
         audit_event(

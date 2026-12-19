@@ -11,6 +11,7 @@ Uses FastMCPBridge for stdio communication (subprocess + MCP protocol).
 """
 
 import asyncio
+import contextlib
 import logging
 import os
 import time
@@ -111,10 +112,8 @@ class Supervisor:
         # Cancel health check task
         if self._task:
             self._task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._task
-            except asyncio.CancelledError:
-                pass
             self._task = None
 
         # Close all bridges (each bridge cleans up its own subprocess)
@@ -169,10 +168,8 @@ class Supervisor:
 
         # Close existing bridge if any
         if name in self._bridges:
-            try:
+            with contextlib.suppress(Exception):
                 await self._bridges[name].close()
-            except Exception:
-                pass
             del self._bridges[name]
 
         # Update status to starting
@@ -317,10 +314,8 @@ class Supervisor:
 
         # Clean up dead bridge
         if name in self._bridges:
-            try:
+            with contextlib.suppress(Exception):
                 await self._bridges[name].close()
-            except Exception:
-                pass
             del self._bridges[name]
 
         # Update status

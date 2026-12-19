@@ -156,7 +156,7 @@ def create_audit_router(
             }
         except Exception as e:
             logger.error(f"Integrity verification failed: {e}")
-            raise HTTPException(500, f"Integrity verification error: {e}")
+            raise HTTPException(500, f"Integrity verification error: {e}") from e
 
     @router.get("/audit/integrity/history")
     async def get_integrity_history(limit: int = 10):
@@ -188,7 +188,7 @@ def create_audit_router(
             try:
                 severity_filter = AlertSeverity(severity.lower())
             except ValueError:
-                raise HTTPException(400, f"Invalid severity: {severity}")
+                raise HTTPException(400, f"Invalid severity: {severity}") from None
 
         alerts = alert_mgr.get_recent_alerts(limit=limit, severity=severity_filter)
 

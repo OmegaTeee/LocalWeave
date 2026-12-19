@@ -124,7 +124,7 @@ def create_tool_registry_router(
             raise HTTPException(
                 status_code=503,
                 detail=f"Failed to fetch tools from '{server}': {e}",
-            )
+            ) from e
 
     # DELETE /tools/{server} — Clear cache for a server
     @router.delete("/{server}")
