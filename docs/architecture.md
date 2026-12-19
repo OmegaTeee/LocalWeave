@@ -53,4 +53,5 @@ Notes:
 
 * **PrivacyLevel**: `local_only` (never leaves localhost), `free_ok` (may fall back to OpenRouter free tier), `any`.
 * **Circuit Breakers**: Per-server and per-LLM-target 3-state breakers (`CLOSED` -> `OPEN` after 3 failures -> `HALF_OPEN` after 30s). Per-server breakers (the `CircuitBreakerRegistry` built by `build_circuit_breaker_registry` in `main.py`) take these from `CB_FAILURE_THRESHOLD` / `CB_RECOVERY_TIMEOUT`. The LLM breakers keep their own hardcoded configs: `llm` and `orchestrator` 3 / 30s, `openrouter` 2 / 60s.
-* **Middleware Stack** (outer to inner): `RequestTimeoutMiddleware` -> `AuditContextMiddleware` -> `ActivityLoggingMiddleware` -> `CORSMiddleware`.
+* **Middleware Stack** (outer to inner): `OriginGuardMiddleware` -> `RequestTimeoutMiddleware` -> `AuditContextMiddleware` -> `ActivityLoggingMiddleware` -> `CORSMiddleware`.
+* **Browser origins**: only the loopback dashboard origins on `PORT` (`http://127.0.0.1`, `localhost`, `[::1]`) plus any in `CORS_ORIGINS` are allowed. `OriginGuardMiddleware` returns 403 for any other `Origin` header, because CORS alone hides responses but still lets simple cross-site POSTs run. Requests without an `Origin` header (CLIs, SDKs, the stdio bridge) are unaffected.

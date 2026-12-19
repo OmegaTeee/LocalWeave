@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     # Server
     host: str = "127.0.0.1"
     port: int = 9100
+    # Extra browser origins allowed to call the router (comma-separated).
+    # Loopback origins on `port` are always allowed.
+    cors_origins: str = ""
 
     # Local LLM server (LM Studio, Ollama, llama-server, or any OpenAI-compatible server)
     llm_host: str = "127.0.0.1"

@@ -21,6 +21,7 @@ from localweave.memory import MemoryMCPClient, create_memory_router, get_session
 from localweave.middleware import (
     ActivityLoggingMiddleware,
     AuditContextMiddleware,
+    OriginGuardMiddleware,
     RequestTimeoutMiddleware,
 )
 from localweave.middleware.persistent_activity import get_persistent_activity_log
@@ -60,6 +61,25 @@ def build_circuit_breaker_registry(settings: Settings) -> CircuitBreakerRegistry
             recovery_timeout=float(settings.cb_recovery_timeout),
         )
     )
+
+
+def allowed_origins(settings: Settings) -> list[str]:
+    """Browser origins allowed to call the router.
+
+    Always the loopback dashboard origins on the configured port, plus any
+    comma-separated extras from CORS_ORIGINS.
+    """
+    port = settings.port
+    origins = [
+        f"http://127.0.0.1:{port}",
+        f"http://localhost:{port}",
+        f"http://[::1]:{port}",
+    ]
+    for extra in settings.cors_origins.split(","):
+        extra = extra.strip().rstrip("/")
+        if extra and extra not in origins:
+            origins.append(extra)
+    return origins
 
 
 async def _mount_gateway(app: FastAPI, container: AppContainer) -> None:
@@ -115,9 +135,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app_instance: FastAPI):
         cfg = container.settings
-        if cfg.host == "127.0.0.1":
+        if cfg.host not in ("127.0.0.1", "localhost", "::1"):
             logger.warning(
-                "Bound to 127.0.0.1 (IPv4 only). Set HOST=0.0.0.0 to accept IPv6 localhost."
+                "Bound to %s: the router is reachable from other machines on the "
+                "network. Use HOST=127.0.0.1 unless remote access is intended.",
+                cfg.host,
             )
 
         log_dir = Path(cfg.data_dir)
@@ -210,9 +232,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app_instance.state.container = container
 
+    origins = allowed_origins(resolved_settings)
     app_instance.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -220,6 +243,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app_instance.add_middleware(ActivityLoggingMiddleware)
     app_instance.add_middleware(AuditContextMiddleware)
     app_instance.add_middleware(RequestTimeoutMiddleware, timeout=60.0)
+    # Outermost: reject foreign browser origins before any route runs
+    # (CORS alone would still let simple cross-site POSTs execute).
+    app_instance.add_middleware(OriginGuardMiddleware, allowed_origins=origins)
 
     static_path = Path(__file__).parent / "dashboard" / "templates" / "css"
     if static_path.exists():
