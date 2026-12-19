@@ -61,16 +61,16 @@ LocalWeave runs as a set of local services. On macOS the core router and LLM-rel
 | Purpose | Path |
 | --- | --- |
 | Code + config | `~/.local/share/localweave` |
-| Runtime data/state (`DATA_DIR`) | `~/.local/state/localweave` |
+| Runtime data/state (`DATA_DIR`) | `~/.local/state/localweave` (set via `DATA_DIR` in the deploy `.env`; the code default is `~/.localweave`) |
 | Llama runtime staging/logs | `~/.llama-router` |
 
 ### Launchd Services
 
 | Service | Installer | Notes |
 | --- | --- | --- |
-| `com.localweave.router` | `launchd/install.zsh` | Auto-starts at login |
-| `com.localweave.llama-router` | `packages/llama-router/install-links.zsh` | — |
-| `com.localweave.hf-link-models` | `packages/llama-router/install-links.zsh` | — |
+| `com.localweave.router` | `launchd/install.zsh` | Auto-starts at login, KeepAlive; installer loads it and waits for `/health` |
+| `com.localweave.llama-router` | `packages/llama-router/install-links.zsh` | `llama-server` on 9180, RunAtLoad + KeepAlive; installer only renders the plist |
+| `com.localweave.hf-link-models` | `packages/llama-router/install-links.zsh` | Runs at load and every 15 min (`StartInterval` 900); installer only renders the plist |
 
 ### Installation
 
@@ -80,9 +80,17 @@ Install the launchd services and model links from the repository:
 # Core router service (auto-starts at login)
 ./launchd/install.zsh
 
-# Llama router + Hugging Face model links
+# Llama router + Hugging Face model links (renders plists, links scripts)
 ./packages/llama-router/install-links.zsh
+
+# install-links.zsh does not load the llama services; (re)load them:
+for s in com.localweave.llama-router com.localweave.hf-link-models; do
+  launchctl bootout gui/$(id -u)/$s 2>/dev/null
+  launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/$s.plist
+done
 ```
+
+Set `LLAMA_SERVER_BIN` before running `install-links.zsh` if `llama-server` is not at `~/llama.cpp/build/bin/llama-server`.
 
 ### Operations
 

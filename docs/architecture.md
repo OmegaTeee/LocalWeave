@@ -38,8 +38,8 @@ XDG-style layout on the reference machine:
 | Concern | Location |
 | --- | --- |
 | Code + config (deploy clone) | `~/.local/share/localweave` (`configs/`, `.env` at its root; canonical git repo may live elsewhere) |
-| Runtime data/state (SQLite DBs, audit log, RAG data) | `~/.local/state/localweave` (`DATA_DIR`) |
-| Llama runtime staging + logs | `~/.llama-router` (model symlinks, logs; canonical presets/scripts symlinked from `packages/llama-router/`) |
+| Runtime data/state (SQLite DBs, audit log, RAG data) | `~/.local/state/localweave` (`DATA_DIR`, set as an absolute path in the deploy `.env`; `Settings` falls back to `~/.localweave` and does not expand `~`) |
+| Llama runtime staging + logs | `~/.llama-router` (model symlinks, logs; scripts symlinked from `packages/llama-router/`, `presets.ini` rendered from it with `${HOME}` expanded) |
 | Core router | launchd `com.localweave.router`, port **9100** (`launchd/install.zsh`) |
 | Llama router | launchd `com.localweave.llama-router`, port **9180** (`packages/llama-router/install-links.zsh`) |
 
@@ -52,5 +52,5 @@ Notes:
 ## Privacy & Resilience Boundaries
 
 * **PrivacyLevel**: `local_only` (never leaves localhost), `free_ok` (may fall back to OpenRouter free tier), `any`.
-* **Circuit Breakers**: Per-server and per-LLM-target 3-state breakers (`CLOSED` -> `OPEN` after 3 failures -> `HALF_OPEN` after 30s).
+* **Circuit Breakers**: Per-server and per-LLM-target 3-state breakers (`CLOSED` -> `OPEN` after 3 failures -> `HALF_OPEN` after 30s). Per-server breakers (the `CircuitBreakerRegistry` built by `build_circuit_breaker_registry` in `main.py`) take these from `CB_FAILURE_THRESHOLD` / `CB_RECOVERY_TIMEOUT`. The LLM breakers keep their own hardcoded configs: `llm` and `orchestrator` 3 / 30s, `openrouter` 2 / 60s.
 * **Middleware Stack** (outer to inner): `RequestTimeoutMiddleware` -> `AuditContextMiddleware` -> `ActivityLoggingMiddleware` -> `CORSMiddleware`.
