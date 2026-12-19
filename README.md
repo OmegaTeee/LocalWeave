@@ -92,6 +92,17 @@ done
 
 Set `LLAMA_SERVER_BIN` before running `install-links.zsh` if `llama-server` is not at `~/llama.cpp/build/bin/llama-server`.
 
+### Deploying changes
+
+The launchd router runs from the deploy clone (`~/.local/share/localweave`), whose `origin` is this repo. After committing on `main`:
+
+```bash
+scripts/deploy.zsh --dry-run   # show pending commits and what would happen
+scripts/deploy.zsh             # fast-forward, test, restart, wait for /health
+```
+
+The script fast-forwards the deploy clone and reinstalls only if `pyproject.toml` or `bridge/package-lock.json` changed. It runs the test suite, then kickstarts the router, or re-runs `launchd/install.zsh` if the plist template changed. It waits for a new process to answer `/health`. If tests or the health check fail, it rolls back with `git reset --keep`, which preserves local config edits in the deploy clone, and restarts on the old commit only if a restart already happened. Each run appends `<time> <old> <new> <status>` to `~/.local/state/localweave/deploy-history.log`. Uncommitted work is never deployed. Flags: `--skip-tests`, `--force` (restart even when up to date).
+
 ### Operations
 
 - **Auto-start:** `com.localweave.router` starts automatically at login.
