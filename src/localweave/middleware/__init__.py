@@ -17,10 +17,12 @@ from localweave.middleware.audit_context import (
     set_request_id,
     set_session_id,
 )
+from localweave.middleware.body_limit import BodySizeLimitMiddleware
 from localweave.middleware.origin_guard import OriginGuardMiddleware
 from localweave.middleware.timeout import RequestTimeoutMiddleware
 
 __all__ = [
+    "BodySizeLimitMiddleware",
     "OriginGuardMiddleware",
     "ActivityLog",
     "ActivityLoggingMiddleware",

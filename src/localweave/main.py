@@ -21,6 +21,7 @@ from localweave.memory import MemoryMCPClient, create_memory_router, get_session
 from localweave.middleware import (
     ActivityLoggingMiddleware,
     AuditContextMiddleware,
+    BodySizeLimitMiddleware,
     OriginGuardMiddleware,
     RequestTimeoutMiddleware,
 )
@@ -51,6 +52,51 @@ logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
+
+# Enhancement cache entry TTL (seconds); not user-configurable.
+ENHANCEMENT_CACHE_TTL = 7200.0
+
+# POST routes whose bodies are bounded by MAX_ENHANCEMENT_BODY_SIZE. These
+# take a single prompt; /v1/* is excluded so long agent conversations pass.
+ENHANCEMENT_BODY_LIMIT_PREFIXES = ("/llm/",)
+
+
+def configure_logging(settings: Settings) -> None:
+    """Apply LOG_LEVEL to the root logger."""
+    logging.getLogger().setLevel(settings.log_level.upper())
+
+
+def build_llm_config(settings: Settings) -> LLMConfig:
+    """Local OpenAI-compatible LLM endpoint shared by enhancement + orchestrator."""
+    return LLMConfig(
+        base_url=f"http://{settings.llm_host}:{settings.llm_port}/v1",
+        timeout=float(settings.llm_timeout),
+        extra_headers=(
+            {"Authorization": f"Bearer {settings.llm_api_key}"}
+            if settings.llm_api_key
+            else {}
+        ),
+    )
+
+
+def build_enhancement_service(
+    settings: Settings, llm_config: LLMConfig | None = None
+) -> EnhancementService:
+    """EnhancementService configured from settings (incl. CACHE_MAX_SIZE)."""
+    return EnhancementService(
+        rules_path=settings.enhancement_rules_config,
+        llm_config=llm_config or build_llm_config(settings),
+        cache_max_size=settings.cache_max_size,
+        cache_ttl=ENHANCEMENT_CACHE_TTL,
+        cache_persistent=settings.cache_persistent,
+        cache_db_path=settings.cache_db_path,
+        openrouter_enabled=settings.openrouter_enabled,
+        openrouter_api_key=settings.openrouter_api_key,
+        openrouter_base_url=settings.openrouter_base_url,
+        openrouter_timeout=float(settings.openrouter_timeout),
+        openrouter_default_model=settings.openrouter_default_model,
+        cloud_models_path=settings.cloud_models_config,
+    )
 
 
 def build_circuit_breaker_registry(settings: Settings) -> CircuitBreakerRegistry:
@@ -122,6 +168,7 @@ async def _mount_gateway(app: FastAPI, container: AppContainer) -> None:
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Create and configure a LocalWeave FastAPI application."""
     resolved_settings = settings or get_settings()
+    configure_logging(resolved_settings)
     rules_store = EnhancementRulesStore(resolved_settings.enhancement_rules_config)
     api_key_manager = ApiKeyManager(config_path=resolved_settings.api_keys_config)
     api_key_manager.load()
@@ -174,29 +221,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         container.circuit_breakers = build_circuit_breaker_registry(cfg)
 
-        llm_config = LLMConfig(
-            base_url=f"http://{cfg.llm_host}:{cfg.llm_port}/v1",
-            timeout=float(cfg.llm_timeout),
-            extra_headers=(
-                {"Authorization": f"Bearer {cfg.llm_api_key}"}
-                if cfg.llm_api_key
-                else {}
-            ),
-        )
-        container.enhancement_service = EnhancementService(
-            rules_path=cfg.enhancement_rules_config,
-            llm_config=llm_config,
-            cache_max_size=500,
-            cache_ttl=7200.0,
-            cache_persistent=cfg.cache_persistent,
-            cache_db_path=cfg.cache_db_path,
-            openrouter_enabled=cfg.openrouter_enabled,
-            openrouter_api_key=cfg.openrouter_api_key,
-            openrouter_base_url=cfg.openrouter_base_url,
-            openrouter_timeout=float(cfg.openrouter_timeout),
-            openrouter_default_model=cfg.openrouter_default_model,
-            cloud_models_path=cfg.cloud_models_config,
-        )
+        llm_config = build_llm_config(cfg)
+        container.enhancement_service = build_enhancement_service(cfg, llm_config)
         await container.enhancement_service.initialize()
 
         container.documentation_pipeline = DocumentationPipeline(
@@ -243,6 +269,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app_instance.add_middleware(ActivityLoggingMiddleware)
     app_instance.add_middleware(AuditContextMiddleware)
     app_instance.add_middleware(RequestTimeoutMiddleware, timeout=60.0)
+    app_instance.add_middleware(
+        BodySizeLimitMiddleware,
+        max_bytes=resolved_settings.max_enhancement_body_size,
+        path_prefixes=ENHANCEMENT_BODY_LIMIT_PREFIXES,
+    )
     # Outermost: reject foreign browser origins before any route runs
     # (CORS alone would still let simple cross-site POSTs execute).
     app_instance.add_middleware(OriginGuardMiddleware, allowed_origins=origins)
@@ -504,6 +535,7 @@ def run() -> None:
         "localweave.main:app",
         host=cfg.host,
         port=cfg.port,
+        log_level=cfg.log_level,
         reload=False,
     )
 

@@ -4,8 +4,9 @@ import getpass
 import logging
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings
 
 logger = logging.getLogger(__name__)
@@ -48,7 +49,6 @@ class Settings(BaseSettings):
 
     # Cache
     cache_max_size: int = 1000
-    cache_similarity_threshold: float = 0.85
     cache_persistent: bool = True
     cache_db_path: str = ""
     activity_db_path: str = ""
@@ -68,7 +68,7 @@ class Settings(BaseSettings):
     cb_failure_threshold: int = 3
     cb_recovery_timeout: int = 30
 
-    # Enhancement middleware
+    # Max request body (bytes) for POST /llm/* enhancement routes; larger -> 413
     max_enhancement_body_size: int = 1_048_576
 
     # Config file paths (resolved relative to config_dir when relative)
@@ -80,8 +80,13 @@ class Settings(BaseSettings):
     # MCP Gateway filter (comma-separated server names; empty = all)
     gateway_servers: str = ""
 
-    # Logging
-    log_level: str = "info"
+    # Logging (applied to the root logger and uvicorn)
+    log_level: Literal["critical", "error", "warning", "info", "debug"] = "info"
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _lowercase_log_level(cls, value: object) -> object:
+        return value.strip().lower() if isinstance(value, str) else value
 
     def _resolve_config_path(self, raw_path: str) -> str:
         path = Path(raw_path)
