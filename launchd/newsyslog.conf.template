@@ -7,3 +7,4 @@
 ${HOME}/.local/state/localweave/localweave.log        ${USER}:staff  644  5     10240  *    NZ
 ${HOME}/.llama-router/logs/llama-router.log           ${USER}:staff  644  5     51200  *    NZ
 ${HOME}/.llama-router/logs/hf-link-models.log         ${USER}:staff  644  5     10240  *    NZ
+${HOME}/.local/state/localweave/headroom.log          ${USER}:staff  644  5     20480  *    NZ

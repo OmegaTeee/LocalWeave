@@ -56,6 +56,7 @@ LocalWeave runs as a set of local services. On macOS the core router and LLM-rel
 | Service | Port | Notes |
 | --- | --- | --- |
 | Core Router | 9100 | Default HOST `127.0.0.1` |
+| headroom proxy | 9170 | Compresses agent/tool traffic, forwards to 9180; `packages/headroom-local` |
 | llama.cpp Router | 9180 | Owned by the LocalWeave templates in `packages/llama-router` |
 
 ### Filesystem Layout
@@ -73,6 +74,7 @@ LocalWeave runs as a set of local services. On macOS the core router and LLM-rel
 | `com.localweave.router` | `launchd/install.zsh` | Auto-starts at login, KeepAlive; installer loads it and waits for `/health` |
 | `com.localweave.llama-router` | `packages/llama-router/install-links.zsh` | `llama-server` on 9180, RunAtLoad + KeepAlive; installer loads it and waits for `/v1/models` |
 | `com.localweave.hf-link-models` | `packages/llama-router/install-links.zsh` | Runs at load and every 15 min (`StartInterval` 900); installer loads it |
+| `com.localweave.headroom` | `packages/headroom-local/install-links.zsh` | headroom proxy on 9170 (RunAtLoad + KeepAlive); installer loads it and waits for `/readyz` |
 
 ### Installation
 
@@ -85,6 +87,10 @@ Install the launchd services and model links from the repository:
 # Llama router + Hugging Face model links: renders plists, links scripts,
 # loads both services, waits for llama-router on 9180
 ./packages/llama-router/install-links.zsh
+
+# Optional: headroom proxy on 9170 for agent/code traffic (needs the
+# headroom-ai uv tool); see packages/headroom-local/README.md
+./packages/headroom-local/install-links.zsh
 ```
 
 Set `LLAMA_SERVER_BIN` before running `install-links.zsh` if `llama-server` is not at `~/llama.cpp/build/bin/llama-server`. Re-running it is safe: a service is reloaded only if it isn't loaded or its plist (or, for llama-router, `presets.ini`) changed, so loaded models aren't dropped. Use `--reload` to force a reload, or `--no-load` to only render and link.
