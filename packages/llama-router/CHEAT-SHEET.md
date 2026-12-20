@@ -13,7 +13,7 @@ Full guide: `README.md` in this directory. Tuning source of truth: `presets.ini`
 | Daemon (auto-loaded at router start) | `LFM2-1.2B-Tool-GGUF` (`load-on-startup = true`) |
 | Short aliases (use everywhere) | `qwopus ornith qwen4 lfm2 lfm26 daemon nemotron deepseek` — OpenCode: `llamacpp/qwopus`, LocalWeave profiles, `llama-load lfm2`, MCP defaults |
 
-Sections are preset IDs = OpenCode model IDs. Globals in `[*]` (`n-gpu-layers=999`, `flash-attn=on`, KV `q8_0`); Qwopus ctx 65536, Ornith 32768, others 32768, daemon LFMs 16384/8192.
+Sections are preset IDs = OpenCode model IDs. Globals in `[*]` (`n-gpu-layers=999`, `flash-attn=on`, KV `q8_0`); Qwopus ctx 65536, Ornith 262144 (2 slots × 128k), others 32768, daemon LFMs 16384/8192.
 
 ## Load / unload (router)
 

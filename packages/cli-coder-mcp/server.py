@@ -12,7 +12,9 @@ Env:
   LLAMA_ROUTER_URL     Router base (default http://127.0.0.1:9180)
   LLAMA_DAEMON_MODEL   Summarizer preset alias (default daemon)
   LLAMA_ORNITH_MODEL   Drafting preset alias (default ornith)
-  CLI_CODER_TIMEOUT    Per-command timeout seconds (default 30)
+  CLI_CODER_TIMEOUT    Per-command timeout seconds (default 30); also the
+                       floor for model calls, which scale with prompt size
+  CLI_CODER_DRAFT_TIMEOUT  Ceiling for one model call, seconds (default 1500)
   CLI_CODER_MAX_OUTPUT Max chars returned per tool (default 12000)
   CLI_CODER_AUDIT_LOG  Audit jsonl path
                        (default ~/.llama-router/logs/cli-coder-audit.jsonl)
@@ -21,6 +23,7 @@ Env:
 import asyncio
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -47,6 +50,7 @@ class Settings:
     daemon_model: str = "daemon"
     ornith_model: str = "ornith"
     timeout_seconds: float = 30.0
+    max_model_timeout_seconds: float = 1500.0
     max_output_chars: int = 12000
     audit_log: Path = Path.home() / ".llama-router" / "logs" / "cli-coder-audit.jsonl"
 
@@ -59,6 +63,9 @@ class Settings:
             daemon_model=os.environ.get("LLAMA_DAEMON_MODEL", "daemon"),
             ornith_model=os.environ.get("LLAMA_ORNITH_MODEL", "ornith"),
             timeout_seconds=float(os.environ.get("CLI_CODER_TIMEOUT", "30")),
+            max_model_timeout_seconds=float(
+                os.environ.get("CLI_CODER_DRAFT_TIMEOUT", "1500")
+            ),
             max_output_chars=int(os.environ.get("CLI_CODER_MAX_OUTPUT", "12000")),
             audit_log=Path(
                 os.environ.get(
@@ -155,6 +162,96 @@ def _cap_input(text: str, cap: int) -> tuple[str, bool]:
     return text[:head] + "\n\n[...middle truncated...]\n\n" + text[-tail:], True
 
 
+# --- context/output budgeting --------------------------------------------
+# Input caps and output budgets are derived from the model's live n_ctx
+# (router /models) so raising `c` in presets.ini widens them automatically.
+# Token estimates are deliberately conservative: overestimating input tokens
+# only shrinks the input cap; the router has no-context-shift, so an
+# underestimate would fail the request instead of silently dropping text.
+CHARS_PER_TOKEN = 3.0  # markdown/code ~3.5-4; prose ~4
+PROMPT_OVERHEAD_TOKENS = 512  # system prompt + chat template + instruction
+REASONING_ALLOWANCE = 4096  # Ornith thinks first; thinking counts in max_tokens
+DRAFT_OUTPUT_RATIO = 1.3  # a rewrite can run longer than the original
+PREFILL_TPS = 300.0  # conservative (measured ~480 tok/s, M3 Max, Ornith Q5)
+DECODE_TPS = 25.0  # conservative (measured ~39 tok/s)
+_CTX_FALLBACK = 8192
+_CTX_TTL_SECONDS = 60.0
+_ctx_cache: dict[str, tuple[float, int]] = {}
+
+
+def _est_tokens(chars: int) -> int:
+    return math.ceil(chars / CHARS_PER_TOKEN)
+
+
+def _ctx_from_entry(entry: dict[str, Any]) -> int | None:
+    """n_ctx of a /models entry: live meta when loaded, else preset args."""
+    meta = entry.get("meta") or {}
+    if isinstance(meta.get("n_ctx"), int) and meta["n_ctx"] > 0:
+        return int(meta["n_ctx"])
+    status = entry.get("status") or {}
+    args = status.get("args") if isinstance(status, dict) else None
+    if isinstance(args, list):
+        for flag in ("--ctx-size", "-c"):
+            if flag in args:
+                idx = args.index(flag)
+                if idx + 1 < len(args) and str(args[idx + 1]).isdigit():
+                    return int(args[idx + 1])
+    return None
+
+
+async def _model_ctx(model: str) -> int:
+    """Context window for a router alias/id (cached briefly; safe fallback)."""
+    now = time.monotonic()
+    hit = _ctx_cache.get(model)
+    if hit and now - hit[0] < _CTX_TTL_SECONDS:
+        return hit[1]
+    ctx = _CTX_FALLBACK
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(5.0)) as client:
+            resp = await client.get(f"{settings.router_url}/models")
+            resp.raise_for_status()
+            for entry in resp.json().get("data", []):
+                if model == entry.get("id") or model in (entry.get("aliases") or []):
+                    ctx = _ctx_from_entry(entry) or _CTX_FALLBACK
+                    break
+    except (httpx.HTTPError, ValueError):
+        pass  # router down: _chat reports that clearly; keep the safe fallback
+    _ctx_cache[model] = (now, ctx)
+    return ctx
+
+
+def _input_char_cap(n_ctx: int, max_tokens: int, hard_cap: int) -> int:
+    """Largest input (chars) that fits n_ctx alongside the output budget."""
+    room = n_ctx - max_tokens - PROMPT_OVERHEAD_TOKENS
+    return max(1000, min(hard_cap, int(room * CHARS_PER_TOKEN)))
+
+
+def _reasoning_budget(model: str, base: int) -> int:
+    """Output budget plus thinking headroom for the reasoning (Ornith) model."""
+    return base + (REASONING_ALLOWANCE if model == settings.ornith_model else 0)
+
+
+def _model_timeout(prompt_chars: int, max_tokens: int) -> float:
+    """Timeout that scales with prefill + worst-case decode, within bounds."""
+    est = 30.0 + _est_tokens(prompt_chars) / PREFILL_TPS + max_tokens / DECODE_TPS
+    return min(settings.max_model_timeout_seconds, max(settings.timeout_seconds, est))
+
+
+def _draft_budget(doc_chars: int, n_ctx: int) -> tuple[int, int]:
+    """(max input chars, max_tokens) for a whole-document rewrite.
+
+    The output must hold the full rewritten doc plus thinking, so input and
+    output share n_ctx: in + in*ratio + reasoning + overhead <= n_ctx.
+    """
+    usable = n_ctx - REASONING_ALLOWANCE - PROMPT_OVERHEAD_TOKENS
+    max_in_tokens = max(0, int(usable / (1 + DRAFT_OUTPUT_RATIO)))
+    max_in_chars = min(DRAFT_INPUT_CHARS, int(max_in_tokens * CHARS_PER_TOKEN))
+    in_tokens = _est_tokens(min(doc_chars, max_in_chars))
+    want = int(in_tokens * DRAFT_OUTPUT_RATIO) + REASONING_ALLOWANCE
+    room = n_ctx - in_tokens - PROMPT_OVERHEAD_TOKENS
+    return max_in_chars, max(1024, min(want, room))
+
+
 def _read_file(root: Path, path: str, cap: int) -> tuple[Path, str, bool, int]:
     target = _resolve_inside(root, path)
     if not target.is_file():
@@ -232,6 +329,28 @@ async def _chat(
     timeout_seconds: float | None = None,
 ) -> str:
     """One chat completion against the router; returns message content."""
+    content, _finish = await _chat_full(
+        model, system, user, max_tokens, temperature, timeout_seconds
+    )
+    return content
+
+
+async def _chat_full(
+    model: str,
+    system: str,
+    user: str,
+    max_tokens: int,
+    temperature: float = 0.2,
+    timeout_seconds: float | None = None,
+) -> tuple[str, str]:
+    """Chat completion returning (content, finish_reason).
+
+    finish_reason "length" means the output budget ran out (possibly during
+    thinking) and the content is incomplete. Timeout defaults to an estimate
+    from prompt size and max_tokens rather than the flat command timeout.
+    """
+    if timeout_seconds is None:
+        timeout_seconds = _model_timeout(len(system) + len(user), max_tokens)
     payload = {
         "model": model,
         "messages": [
@@ -243,9 +362,7 @@ async def _chat(
     }
     try:
         async with httpx.AsyncClient(
-            timeout=httpx.Timeout(
-                timeout_seconds or settings.timeout_seconds, connect=5.0
-            )
+            timeout=httpx.Timeout(timeout_seconds, connect=5.0)
         ) as client:
             resp = await client.post(
                 f"{settings.router_url}/v1/chat/completions", json=payload
@@ -261,7 +378,14 @@ async def _chat(
         raise RuntimeError(
             f"router returned HTTP {exc.response.status_code} for model {model}"
         ) from exc
-    return (data["choices"][0]["message"].get("content") or "").strip()
+    except httpx.TimeoutException as exc:
+        raise RuntimeError(
+            f"model {model} did not finish within {timeout_seconds:.0f}s "
+            f"(raise CLI_CODER_DRAFT_TIMEOUT for very long inputs)"
+        ) from exc
+    choice = data["choices"][0]
+    content = (choice["message"].get("content") or "").strip()
+    return content, str(choice.get("finish_reason") or "")
 
 
 def _rel(root: Path, target: Path) -> str:
@@ -562,9 +686,17 @@ async def summarize_output(text: str, max_sentences: int = 3) -> dict[str, Any]:
     system = (
         f"You summarize text in at most {n} sentences. Reply with only the summary."
     )
-    summary = await _chat(settings.daemon_model, system, text, max_tokens=800)
+    model = settings.daemon_model
+    cap = _input_char_cap(await _model_ctx(model), 800, MAX_FILE_CHARS)
+    capped, truncated = _cap_input(text, cap)
+    summary, finish = await _chat_full(model, system, capped, max_tokens=800)
     _audit("summarize_output", f"chars={len(text)}", 0, started, len(summary))
-    return {"summary": summary, "chars_in": len(text)}
+    return {
+        "summary": summary,
+        "chars_in": len(text),
+        "input_truncated": truncated,
+        "output_truncated": finish == "length",
+    }
 
 
 @mcp.tool()
@@ -603,8 +735,13 @@ async def draft_commit_message(
         "short bullets describing the change for the user of the code."
     )
     user = f"Diffstat:\n{stat_out.strip()}\n\nDiff:\n{diff_text}"
+    model = settings.ornith_model
     message = await _chat(
-        settings.ornith_model, system, user, max_tokens=400, temperature=0.3
+        model,
+        system,
+        user,
+        max_tokens=_reasoning_budget(model, 400),
+        temperature=0.3,
     )
     _audit(
         "draft_commit_message",
@@ -632,19 +769,22 @@ async def summarize_file(
     if engine not in ("daemon", "ornith"):
         raise RuntimeError(f"invalid engine: {engine!r} (expected daemon|ornith)")
     root = _resolve_root(workdir)
-    target, text, truncated, full_len = _read_file(root, path, MAX_FILE_CHARS)
     model = settings.daemon_model if engine == "daemon" else settings.ornith_model
+    max_tokens = _reasoning_budget(model, 800)
+    cap = _input_char_cap(await _model_ctx(model), max_tokens, MAX_FILE_CHARS)
+    target, text, truncated, full_len = _read_file(root, path, cap)
     n = max(1, min(10, max_sentences))
     system = (
         f"You summarize text in at most {n} sentences. Reply with only the summary."
     )
-    summary = await _chat(model, system, text, max_tokens=800)
+    summary, finish = await _chat_full(model, system, text, max_tokens=max_tokens)
     _audit("summarize_file", f"path={path} engine={engine}", 0, started, len(summary))
     return {
         "path": _rel(root, target),
         "summary": summary,
         "chars_in": full_len,
         "input_truncated": truncated,
+        "output_truncated": finish == "length",
         "engine": engine,
     }
 
@@ -661,13 +801,15 @@ async def extract_fields_file(
     if not fields:
         raise RuntimeError("fields must not be empty")
     root = _resolve_root(workdir)
-    target, text, truncated, _full = _read_file(root, path, MAX_FILE_CHARS)
+    model = settings.daemon_model
+    cap = _input_char_cap(await _model_ctx(model), 800, MAX_FILE_CHARS)
+    target, text, truncated, _full = _read_file(root, path, cap)
     system = (
         "You extract structured data. Reply with ONLY a JSON object with "
         f"exactly these keys: {', '.join(fields)}. Use null for missing "
         "values. No other text."
     )
-    raw = await _chat(settings.daemon_model, system, text, max_tokens=800)
+    raw = await _chat(model, system, text, max_tokens=800)
     try:
         parsed: dict[str, Any] = _parse_json_object(raw)
     except (TypeError, ValueError, json.JSONDecodeError):
@@ -769,7 +911,20 @@ async def draft_doc_update(
     if not instruction.strip():
         raise RuntimeError("instruction must not be empty")
     root = _resolve_root(workdir)
-    target, text, truncated, full_len = _read_file(root, path, DRAFT_INPUT_CHARS)
+    target = _resolve_inside(root, path)
+    if not target.is_file():
+        raise RuntimeError(f"not a file: {path}")
+    text = target.read_text(encoding="utf-8", errors="replace")
+    full_len = len(text)
+    model = settings.ornith_model
+    max_in_chars, max_tokens = _draft_budget(full_len, await _model_ctx(model))
+    if full_len > max_in_chars:
+        # A head+tail cut would make Ornith "rewrite" a doc missing its middle.
+        raise RuntimeError(
+            f"{path} is {full_len} chars; whole-document drafts fit at most "
+            f"{max_in_chars} with the current context window. Draft one "
+            "section at a time, or raise `c` for ornith in presets.ini."
+        )
     rel = _rel(root, target)
     evidence = ""
     try:
@@ -791,21 +946,34 @@ async def draft_doc_update(
         f"Recent commits touching this file:\n{evidence or '(none)'}\n\n"
         f"Current document:\n{text}"
     )
-    proposal = await _chat(
-        settings.ornith_model,
-        system,
-        user,
-        max_tokens=4000,
-        temperature=0.3,
-        timeout_seconds=240.0,
+    proposal, finish = await _chat_full(
+        model, system, user, max_tokens=max_tokens, temperature=0.3
     )
-    _audit("draft_doc_update", f"path={path}", 0, started, len(proposal))
+    complete = finish != "length" and bool(proposal)
+    _audit(
+        "draft_doc_update", f"path={path}", 0 if complete else 1, started, len(proposal)
+    )
+    if complete:
+        note = "draft only — not applied"
+    elif not proposal:
+        note = (
+            "INCOMPLETE: output budget ran out during thinking; no "
+            "proposal produced — retry or draft a smaller section"
+        )
+    else:
+        note = (
+            "INCOMPLETE: proposal was cut off at the output budget — do "
+            "not apply; draft a smaller section instead"
+        )
     return {
         "path": rel,
         "proposal": proposal,
+        "complete": complete,
+        "finish_reason": finish,
+        "max_tokens": max_tokens,
         "based_on_chars": full_len,
-        "input_truncated": truncated,
-        "note": "draft only — not applied",
+        "input_truncated": False,
+        "note": note,
     }
 
 

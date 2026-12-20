@@ -32,6 +32,9 @@ from pathlib import Path
 LOCALWEAVE_URL = os.environ.get("LOCALWEAVE_URL", "http://localhost:9100").rstrip("/")
 ROUTER_URL = os.environ.get("LLAMA_ROUTER_URL", "http://127.0.0.1:9180").rstrip("/")
 ORNITH_MODEL = os.environ.get("ORNITH_MODEL", "ornith")
+# cli-coder caps one model call at CLI_CODER_DRAFT_TIMEOUT; wait a little
+# longer than that so the server's own (clearer) timeout error wins.
+DRAFT_TIMEOUT = float(os.environ.get("CLI_CODER_DRAFT_TIMEOUT", "1500")) + 60
 DEFAULT_WORKDIR = os.environ.get(
     "ORNITH_HARNESS_WORKDIR", str(Path(__file__).resolve().parents[2])
 )
@@ -264,8 +267,8 @@ def doc_summaries(workdir: str, docs: list, limit: int = 3) -> None:
             }, timeout=90)
             if isinstance(out, dict) and isinstance(out.get("summary"), str):
                 d["_summary"] = out["summary"][:300]
-        except Exception:
-            pass
+        except Exception as exc:
+            log(f"doc summary skipped for {path}: {exc}")
 
 
 def ornith_chat(system: str, user: str, max_tokens: int = 1500, timeout: float = 300) -> str:
@@ -293,7 +296,8 @@ def ornith_loaded() -> bool | None:
     return None
 
 
-def cli_coder_stdio_call(tool: str, arguments: dict, timeout: float = 900):
+def cli_coder_stdio_call(tool: str, arguments: dict,
+                         timeout: float = DRAFT_TIMEOUT):
     """Direct stdio JSON-RPC to cli-coder (bypasses the fleet proxy's 30s
     bridge timeout, which Ornith-backed drafting routinely exceeds)."""
     repo = Path(__file__).resolve().parents[2]
@@ -1012,7 +1016,7 @@ def cmd_draft(args) -> int:
     log(f"drafting proposal for {args.path} (read-only; never applied)")
     result = cli_coder_stdio_call("draft_doc_update", {
         "path": args.path, "instruction": instruction, "workdir": args.workdir,
-    }, timeout=900)
+    }, timeout=DRAFT_TIMEOUT)
     _text = result if isinstance(result, str) else json.dumps(result)
     log_transcript({"kind": "draft", "path": args.path,
                     "instruction": instruction[:200], "proposal_chars": len(_text)})
@@ -1023,6 +1027,8 @@ def cmd_draft(args) -> int:
         print(text[:4000])
         if len(text) > 4000:
             print(f"\n... truncated ({len(text)} chars total; re-run with --full)")
+    if isinstance(result, dict) and result.get("complete") is False:
+        print(f"\nWARNING: {result.get('note')}", file=sys.stderr)
     print("\nREAD-ONLY proposal — not applied. Review the diff, then apply manually "
           "if accepted (update guides in place; never via this tool).")
     return 0

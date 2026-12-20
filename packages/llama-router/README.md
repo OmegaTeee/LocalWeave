@@ -48,9 +48,10 @@ Sections are named by preset ID (router API + OpenCode model IDs). Keys are
 override, launchd CLI args outrank both.
 
 Current tuning: `n-gpu-layers = 999`, `flash-attn = on`,
-`cache-type-k/v = q8_0` globally; ctx 65536 for Qwopus, 32768 for Ornith
-(so both primaries resident stay within RAM: pair ≈ 17.6G weights+KV on a
-36GB M3 Max), 32768 for other coding models, 16384/8192 for the small LFMs.
+`cache-type-k/v = q8_0` globally; ctx 65536 for Qwopus; Ornith `c = 262144`
+with `parallel = 2` (128k per request — its hybrid attention keeps KV at
+~17 KB/token, ~4.4G total, so both primaries still fit on a 36GB M3 Max);
+32768 for other coding models, 16384/8192 for the small LFMs.
 Verified: `spec-type = draft-mtp` (Qwen3.5-4B-MTP) and `draft-dflash` +
 `model-draft` (Nemotron; two "memory fitting" warnings during load are
 normal) both initialize and serve.
@@ -83,7 +84,7 @@ files. All chat picks carry a chat template and ≥128k trained context.
 | Model | Role | Quant / size / ctx |
 |---|---|---|
 | Qwopus3.5-9B-Coder-Flash | Primary coding | i1-Q4_K_M, 5.78G, 65536 |
-| Ornith-1.5-9B (official) | Primary general/multimodal | Q5_K_M, 6.64G +mmproj, 32768 |
+| Ornith-1.5-9B (official) | Primary general/multimodal | Q5_K_M, 6.64G +mmproj, 262144 (2×128k slots) |
 | Qwen3.5-4B-MTP | Fast small Qwen, MTP spec | Q4_K_XL, 2.99G, 32768 |
 | LFM2-8B-A1B distill (Quantum) | Fast MoE alternate | IQ4_XS, 4.48G, 32768 |
 | NVIDIA Nemotron-3.5-Bolt-E4B | Diverse arch, multimodal/audio, dflash draft | Q5_K_XL, 5.83G +draft/mmproj, 32768 |
