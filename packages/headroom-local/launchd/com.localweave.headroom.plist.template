@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.localweave.headroom</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>${HEADROOM_LOCAL_SRC}/run-headroom.zsh</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HEADROOM_BIN</key>
+    <string>${HEADROOM_BIN}</string>
+    <key>HEADROOM_LOCAL_PORT</key>
+    <string>${HEADROOM_LOCAL_PORT}</string>
+    <key>HEADROOM_UPSTREAM_URL</key>
+    <string>${HEADROOM_UPSTREAM_URL}</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>${HOME}/.local/state/localweave/headroom.log</string>
+  <key>StandardErrorPath</key>
+  <string>${HOME}/.local/state/localweave/headroom.log</string>
+</dict>
+</plist>
