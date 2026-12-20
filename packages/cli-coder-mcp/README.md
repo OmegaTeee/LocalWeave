@@ -22,6 +22,14 @@ commands.
 - **Caps.** Per-command timeout (`CLI_CODER_TIMEOUT`, default 30s);
   per-tool output cap (`CLI_CODER_MAX_OUTPUT`, default 12000 chars) with
   explicit `truncated` flags; result-count caps per tool.
+- **Model budgets.** Input caps for model-backed tools come from the live
+  `n_ctx` the router reports at `/models` (per slot), so raising `c` in
+  `presets.ini` widens them. Ornith calls get extra output budget for its
+  thinking. `draft_doc_update` sizes `max_tokens` to hold the whole rewrite,
+  refuses docs too large to fit (instead of cutting out the middle), and
+  returns `complete: false` when the output was cut off. Model-call timeouts
+  scale with prompt size, from `CLI_CODER_TIMEOUT` up to
+  `CLI_CODER_DRAFT_TIMEOUT`.
 - **Audit.** Every call appends one JSON line to
   `~/.llama-router/logs/cli-coder-audit.jsonl` (tool, args summary, exit
   code, duration, output size). Best-effort; never breaks the tool.
@@ -70,7 +78,8 @@ opencode mcp list   # expect: cli-coder connected
 | `LLAMA_ROUTER_URL` | `http://127.0.0.1:9180` | llama.cpp router base URL |
 | `LLAMA_DAEMON_MODEL` | `daemon` | Summarizer preset alias |
 | `LLAMA_ORNITH_MODEL` | `ornith` | Commit-drafting preset alias |
-| `CLI_CODER_TIMEOUT` | `30` | Per-command timeout, seconds |
+| `CLI_CODER_TIMEOUT` | `30` | Per-command timeout, seconds (floor for model calls) |
+| `CLI_CODER_DRAFT_TIMEOUT` | `1500` | Ceiling for one model call, seconds (ornith-harness waits this + 60) |
 | `CLI_CODER_MAX_OUTPUT` | `12000` | Per-tool output cap, chars |
 | `CLI_CODER_AUDIT_LOG` | `~/.llama-router/logs/cli-coder-audit.jsonl` | Audit log path |
 
