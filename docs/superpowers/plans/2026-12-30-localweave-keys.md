@@ -295,8 +295,8 @@ Test `reload_router` separately with a patched `httpx.post`:
 
 - [ ] **Step 3: Implement `cli.py`**
   - Only a first argument of `keys` is handled here. Anything else calls `localweave.main.run()`, imported at that point.
-  - `add`, `rotate` and `revoke` call `reload_router` before saving and stop on `OUTDATED` or `OTHER_FILE`. They call it again after saving. `list` never contacts the router.
-  - A `FAILED` check before saving doesn't stop the command. The save or the second reload will report the problem.
+  - `add`, `rotate` and `revoke` call `reload_router` before saving and stop on anything except `RELOADED` or `OFFLINE`. They call it again after saving. `list` never contacts the router.
+  - `FAILED` stops the command too: the router didn't say which file it uses, so this one may be the wrong one.
   - Print a new key before reporting the second reload.
   - Use port `settings.port`, a 5-second timeout, and `127.0.0.1` when the host is `0.0.0.0`.
   - `KeyStoreError` prints its message to standard error and returns 1. Ask the revoke question on standard error.

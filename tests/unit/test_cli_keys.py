@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
 from unittest.mock import patch
 
 import httpx
@@ -45,7 +47,9 @@ def test_only_the_key_goes_to_stdout(path, router, capsys, argv):
     assert out.strip() not in err and str(path) in err
 
 
-@pytest.mark.parametrize("status", [ReloadStatus.OUTDATED, ReloadStatus.OTHER_FILE])
+@pytest.mark.parametrize(
+    "status", [ReloadStatus.OUTDATED, ReloadStatus.OTHER_FILE, ReloadStatus.FAILED]
+)
 @pytest.mark.parametrize(
     "argv", [["add", "my-app"], ["rotate", "old-app"], ["revoke", "old-app", "--yes"]]
 )
@@ -69,6 +73,21 @@ def test_failed_reload_still_shows_new_key(path, router, capsys):
     assert main(["keys", "rotate", "old-app"]) == 1
     out, err = capsys.readouterr()
     assert out.startswith("lw_") and "old key may still work" in err
+
+
+@pytest.mark.parametrize("argv", [["add", "my-app"], ["rotate", "old-app"]])
+def test_unshown_key_still_reloads_router(path, router, capsys, argv):
+    with patch("localweave.cli.print", side_effect=_closed_stdout, create=True):
+        assert main(["keys", *argv]) == 1
+    assert router.call_count == 2
+    err = capsys.readouterr().err
+    assert f"localweave keys rotate {argv[1]}" in err and "lw_" not in err
+
+
+def _closed_stdout(*args, file=None, **kwargs):
+    if file is None:
+        raise BrokenPipeError
+    print(*args, file=file, **kwargs)
 
 
 @pytest.mark.parametrize(
@@ -132,3 +151,32 @@ def test_reload_router(tmp_path, reply, expected):
     with patch("localweave.cli.httpx.post", side_effect=[reply(str(path.resolve()))]) as post:
         assert reload_router(settings, path) is ReloadStatus[expected]
     assert post.call_args.args[0] == "http://127.0.0.1:9999/v1/api-keys/reload"
+
+
+def test_reload_router_ignores_proxy_settings(tmp_path, monkeypatch):
+    """A proxy must not make a running router look offline."""
+    seen = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            seen.append(self.path)
+            body = json.dumps({"config_path": str(path.resolve())}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    path = tmp_path / "api-keys.json"
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:1")
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:1")
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    monkeypatch.delenv("no_proxy", raising=False)
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        settings = Settings(port=server.server_port, data_dir=str(tmp_path))
+        status = reload_router(settings, path)
+        server.shutdown()
+    assert status is ReloadStatus.RELOADED and seen == ["/v1/api-keys/reload"]

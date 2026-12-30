@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from dataclasses import asdict
 from enum import StrEnum
@@ -42,7 +43,8 @@ def reload_router(settings: Settings, path: Path) -> ReloadStatus:
     host = "127.0.0.1" if settings.host == "0.0.0.0" else settings.host
     url = f"http://{host}:{settings.port}/v1/api-keys/reload"
     try:
-        response = httpx.post(url, timeout=5)
+        # trust_env=False: a proxy could make a running router look offline.
+        response = httpx.post(url, timeout=5, trust_env=False)
         response_body = response.json() if response.status_code == 200 else None
     except httpx.ConnectError:
         return ReloadStatus.OFFLINE
@@ -111,6 +113,14 @@ def _change(args: argparse.Namespace, settings: Settings, path: Path) -> int:
         )
         return 1
 
+    if status is ReloadStatus.FAILED:
+        # Its reply didn't say which file it uses, so this one may be wrong.
+        _say(
+            "Nothing changed: the router is running but could not reload its own "
+            "key file. Check that file and the router's log."
+        )
+        return 1
+
     store = KeyStore(path)
     if args.command == "add":
         key = store.add(
@@ -132,10 +142,15 @@ def _change(args: argparse.Namespace, settings: Settings, path: Path) -> int:
         warning = "The old key may still work."
 
     # Print the key before anything else can fail: it can't be shown again.
-    if key:
-        print(key, flush=True)
+    shown = _show_key(key) if key else True
 
     status = reload_router(settings, path)
+    if not shown:
+        _say(
+            f"{done} But the new key could not be shown. "
+            f"Run: localweave keys rotate {args.client}"
+        )
+        return 1
     if status is ReloadStatus.RELOADED:
         _say(f"{done} The router has reloaded.")
         return 0
@@ -144,6 +159,16 @@ def _change(args: argparse.Namespace, settings: Settings, path: Path) -> int:
         return 0
     _say(f"{done} But the router did not reload. {warning} Restart the router.")
     return 1
+
+
+def _show_key(key: str) -> bool:
+    try:
+        print(key, flush=True)
+    except OSError:
+        # Standard output is closed. Replace it so Python's exit stays quiet.
+        sys.stdout = open(os.devnull, "w")  # noqa: SIM115
+        return False
+    return True
 
 
 def _print_list(infos: list[KeyInfo], *, as_json: bool) -> None:
