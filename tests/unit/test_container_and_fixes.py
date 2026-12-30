@@ -31,12 +31,15 @@ def test_settings_resolves_config_dir(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_enhancement_rules_store_merges_profiles(tmp_path: Path) -> None:
+@pytest.mark.parametrize("profile", ["qwen3-coder", {"model": "qwen3-coder"}])
+async def test_enhancement_rules_store_merges_profiles(
+    tmp_path: Path, profile: str | dict[str, str]
+) -> None:
     rules_file = tmp_path / "enhancement-rules.json"
     rules_file.write_text(
         json.dumps(
             {
-                "model_profiles": {"coder": "qwen3-coder"},
+                "model_profiles": {"coder": profile},
                 "default": {
                     "privacy_level": "local_only",
                     "tool_profile": {"disclosure": "full", "tier1_servers": []},
