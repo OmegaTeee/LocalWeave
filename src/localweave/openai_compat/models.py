@@ -56,6 +56,7 @@ class ApiKeyConfig(BaseModel):
     client_name: str
     enhance: bool = True
     description: str = ""
+    created_at: str | None = None
 
 
 class ApiKeysRegistry(BaseModel):
