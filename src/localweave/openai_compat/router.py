@@ -27,7 +27,7 @@ from localweave.enhancement.llm_client import (
     LLMUpstreamError,
     upstream_error_message,
 )
-from localweave.openai_compat.auth import ApiKeyManager
+from localweave.openai_compat.auth import ApiKeyManager, ApiKeysLoadError
 from localweave.openai_compat.models import (
     ApiKeyConfig,
     ChatCompletionRequest,
@@ -391,7 +391,21 @@ def create_openai_compat_router(
     @router.post("/api-keys/reload")
     async def reload_api_keys():
         """Reload API keys from config file (admin endpoint, no auth)."""
-        api_key_manager.reload()
+        try:
+            api_key_manager.reload()
+        except ApiKeysLoadError as e:
+            audit_event(
+                event_type="admin_action",
+                action="reload",
+                resource_type="config",
+                resource_name="api_keys",
+                status="failed",
+                error=str(e),
+            )
+            raise HTTPException(
+                status_code=500,
+                detail={"error": {"message": str(e), "type": "server_error"}},
+            ) from e
         audit_event(
             event_type="admin_action",
             action="reload",
@@ -399,7 +413,11 @@ def create_openai_compat_router(
             resource_name="api_keys",
             status="success",
         )
-        return {"message": "API keys reloaded", "count": api_key_manager.key_count}
+        return {
+            "message": "API keys reloaded",
+            "count": api_key_manager.key_count,
+            "config_path": str(api_key_manager.config_path),
+        }
 
     @router.post("/responses")
     async def responses(

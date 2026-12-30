@@ -27,6 +27,8 @@ node_modules/
 *.db-shm
 *.log
 configs/api-keys.json
+configs/api-keys.json.lock
+configs/.api-keys-*
 configs/mcp-servers.json
 
 # OS / Editor

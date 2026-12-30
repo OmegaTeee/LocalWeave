@@ -35,7 +35,7 @@ dev = [
 ]
 
 [project.scripts]
-localweave = "localweave.main:run"
+localweave = "localweave.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

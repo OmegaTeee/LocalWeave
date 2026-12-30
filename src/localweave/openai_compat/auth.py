@@ -4,9 +4,14 @@ import json
 import logging
 from pathlib import Path
 
+from localweave.openai_compat.key_store import HASH_PREFIX, hash_key
 from localweave.openai_compat.models import ApiKeyConfig, ApiKeysRegistry
 
 logger = logging.getLogger(__name__)
+
+
+class ApiKeysLoadError(Exception):
+    """The API key file is missing or invalid."""
 
 
 class ApiKeyManager:
@@ -21,34 +26,52 @@ class ApiKeyManager:
         self._registry = ApiKeysRegistry()
         self._config_path = Path(config_path) if config_path else None
 
-    def load(self) -> None:
-        """Load API keys from JSON config file."""
-        if not self._config_path or not self._config_path.exists():
-            logger.warning(
-                "No API keys config found at %s — "
-                "OpenAI-compatible proxy will reject all requests",
-                self._config_path,
-            )
-            return
+    @property
+    def config_path(self) -> Path | None:
+        """The key file in use, with symlinks resolved."""
+        return self._config_path.resolve() if self._config_path else None
 
+    def load(self) -> None:
+        """Load API keys at startup. A bad file is logged, not raised."""
         try:
-            with open(self._config_path) as f:
-                data = json.load(f)
-            self._registry = ApiKeysRegistry(**data)
-            logger.info(
-                "Loaded %d API keys for OpenAI-compatible proxy",
-                len(self._registry.keys),
+            self.reload()
+        except ApiKeysLoadError as e:
+            logger.warning(
+                "%s OpenAI-compatible proxy will reject all requests", e
             )
-        except Exception as e:
-            logger.error("Failed to load API keys config: %s", e)
 
     def reload(self) -> None:
-        """Reload API keys from config file (hot-reload)."""
-        self.load()
+        """Reload API keys from the config file.
+
+        Raises ApiKeysLoadError if that fails. The previous keys stay active,
+        so a typo in the file doesn't lock every client out.
+        """
+        if not self._config_path or not self._config_path.exists():
+            raise ApiKeysLoadError(f"API key file not found: {self._config_path}.")
+        try:
+            with open(self._config_path, encoding="utf-8") as f:
+                self._registry = ApiKeysRegistry(**json.load(f))
+        except Exception as e:
+            # Only the type: validation messages can quote plain-text keys.
+            raise ApiKeysLoadError(
+                f"Can't load API keys from {self._config_path} ({type(e).__name__})."
+            ) from None
+        logger.info(
+            "Loaded %d API keys for OpenAI-compatible proxy", len(self._registry.keys)
+        )
 
     def validate_token(self, token: str) -> ApiKeyConfig | None:
-        """Validate a bearer token and return its config, or None if invalid."""
-        return self._registry.keys.get(token)
+        """Validate a bearer token and return its config, or None if invalid.
+
+        Keys are stored as hashes. Older files may still hold plain-text keys,
+        which keep working until they are replaced.
+        """
+        # A stored hash is not a key. Without this check, the plain-text lookup
+        # would accept a hash copied out of the file.
+        if token.startswith(HASH_PREFIX):
+            return None
+        keys = self._registry.keys
+        return keys.get(hash_key(token)) or keys.get(token)
 
     @property
     def key_count(self) -> int:

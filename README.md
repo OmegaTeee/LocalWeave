@@ -32,6 +32,25 @@ curl http://127.0.0.1:9100/health
 pytest
 ```
 
+### Client API keys
+
+Apps need a client key to use `/v1/chat/completions` and `/v1/responses`. The example file starts with no keys. Add one for each app:
+
+```bash
+localweave keys list                      # clients and settings, never the keys
+localweave keys add my-app --description "My app" | pbcopy
+localweave keys rotate my-app | pbcopy    # new key; the old one stops working
+localweave keys revoke my-app             # asks first; --yes skips the question
+```
+
+`add` and `rotate` print the key once. Only its hash is saved, in `configs/api-keys.json`, so it can't be shown again. Run these two yourself rather than through an AI agent, so the key stays out of its logs. Plain-text keys in older files keep working until you rotate them; `list` marks them `PLAIN`.
+
+Run the command from the folder the router runs in, because `configs/` is found from the current folder. For the deployed router:
+
+```bash
+cd ~/.local/share/localweave && .venv/bin/localweave keys list
+```
+
 ## Component Map
 
 | Component | Path | Purpose |
