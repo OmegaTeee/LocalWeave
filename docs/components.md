@@ -7,7 +7,7 @@
 * **`servers/`**: `ServerRegistry`, `Supervisor` (subprocess lifecycle & 10s health loop), `FastMCPBridge` (`StdioTransport`), and `build_mcp_gateway`.
 * **`enhancement/`**: `EnhancementService`, `LLMClient`, and `TokenBudget` (4,096-token enhancement input cap).
 * **`orchestrator/`**: `OrchestratorAgent` and `IntentCategory` pre-enhancement intent classifier.
-* **`openai_compat/`**: `/v1/chat/completions`, `/v1/responses`, `/v1/models`, `/v1/api/version`, `/v1/api-keys/reload`, and `ApiKeyManager` bearer auth.
+* **`openai_compat/`**: `/v1/chat/completions`, `/v1/responses`, `/v1/models`, `/v1/api/version`, `/v1/api-keys/reload`, `ApiKeyManager` bearer auth, and `KeyStore`, which backs the `localweave keys` command (`cli.py`).
 * **`memory/`**: `SessionStorage` (SQLite + FTS5 BM25 scoped by `client_id`), `MemoryMCPClient` (in-process `Supervisor` dispatch with HTTP fallback), and `/sessions` router.
 * **`tool_registry/`**: `ToolRegistryStorage` for caching and archiving `tools/list` snapshots, plus its own router.
 * **`middleware/`**: `OriginGuardMiddleware` (403 for disallowed browser `Origin`s), `BodySizeLimitMiddleware` (413 above `MAX_ENHANCEMENT_BODY_SIZE` on `POST /llm/*`), `RequestTimeoutMiddleware` (60s), `AuditContextMiddleware`, `ActivityLoggingMiddleware`, and the SQLite-backed `PersistentActivityLog`.
