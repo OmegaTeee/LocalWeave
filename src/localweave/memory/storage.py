@@ -8,6 +8,7 @@ aiosqlite CRUD operations, automatic client_id enrichment from audit context.
 import asyncio
 import json
 import logging
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -32,6 +33,28 @@ def _clamp_pagination(value: Any, default: int) -> int:
     except (TypeError, ValueError):
         return default
     return max(0, min(value, _SQLITE_MAX_INT))
+
+
+# Words too common to say what a question is about.
+_STOPWORDS = frozenset(
+    ["a", "about", "all", "am", "an", "and", "any", "are", "as", "at", "be", "been", "but", "by", "can", "could", "did", "do", "does", "for", "from", "had", "has", "have", "how", "i", "if", "in", "into", "is", "it", "its", "me", "my", "near", "no", "not", "of", "off", "on", "or", "our", "should", "so", "some", "that", "the", "their", "them", "then", "there", "these", "they", "this", "those", "to", "us", "was", "we", "were", "what", "when", "where", "which", "who", "why", "will", "with", "would", "you", "your"]
+)
+
+
+def _plain_text_match(query: str) -> str | None:
+    """Turn a plain question into an FTS5 query matching any meaningful word.
+
+    Terms are quoted, so punctuation and words like AND can't be read as FTS5
+    syntax. Returns None when nothing searchable is left.
+    """
+    words = re.findall(r"\w+(?:[-.]\w+)*", query)
+    terms = dict.fromkeys(w.lower() for w in words)
+    kept = [t for t in terms if t not in _STOPWORDS]
+    return " OR ".join(f'"{t}"' for t in kept) or None
+
+
+def _uses_fts_syntax(query: str) -> bool:
+    return bool(re.search(r'["*():^+]|\b(?:AND|OR|NOT|NEAR)\b', query))
 
 
 class SessionStorage:
@@ -742,8 +765,10 @@ class SessionStorage:
         Full-text search across session facts and memory blocks (BM25-ranked).
 
         Args:
-            query: FTS5 match expression. Supports prefix*, AND/OR, and
-                quoted phrases. Empty/whitespace queries return [].
+            query: Plain words, a question, or an FTS5 expression (prefix*,
+                AND/OR, quoted phrases). Plain text prefers results with every
+                word, then falls back to any meaningful word. Text that isn't
+                valid FTS5 is searched the same way. Empty queries return [].
             client_id: Filter to sessions owned by this client. Defaults to
                 the audit-context client when None. Ignored if cross_client=True.
             limit: Max combined results across facts + blocks.
@@ -850,16 +875,32 @@ class SessionStorage:
 
         async with aiosqlite.connect(str(self.db_path)) as db:
             db.row_factory = aiosqlite.Row
+            rows: list[Any] = []
+            rejected = False
             try:
                 cursor = await db.execute(sql, all_params)
-                rows = await cursor.fetchall()
+                rows = list(await cursor.fetchall())
             except aiosqlite.OperationalError as e:
-                # FTS5 raises on malformed match expressions (unbalanced
-                # quotes, lone "AND"/"OR" operators, etc.). Log and return
-                # empty rather than 500-ing — callers should be free to
-                # forward arbitrary user input.
-                logger.warning("FTS5 search rejected query %r: %s", query, e)
-                return []
+                # FTS5 raises on text that isn't a valid match expression
+                # ("?", apostrophes, unbalanced quotes, a lone "AND", ...).
+                # Callers may forward arbitrary user input, so search it as
+                # plain text instead of failing.
+                logger.debug("Not an FTS5 expression, using plain text: %s", e)
+                rejected = True
+
+            # A valid expression that matched nothing is a real answer; plain
+            # words that matched nothing just didn't all appear together.
+            if rejected or (not rows and not _uses_fts_syntax(query)):
+                match = _plain_text_match(query)
+                if match is None:
+                    return []
+                params[0] = block_params[0] = match
+                try:
+                    cursor = await db.execute(sql, params + block_params + [limit])
+                    rows = list(await cursor.fetchall())
+                except aiosqlite.OperationalError as e:
+                    logger.warning("Memory search failed: %s", e)
+                    return []
 
         results: list[dict[str, Any]] = []
         for row in rows:
