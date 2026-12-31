@@ -80,6 +80,12 @@ class LLMModelError(LLMError):
     pass
 
 
+class LLMIncompleteError(LLMError):
+    """The model answered, but the text is empty or was cut off."""
+
+    pass
+
+
 class LLMUpstreamError(LLMError):
     """The LLM server answered with an HTTP error status.
 
@@ -370,6 +376,9 @@ class LLMClient:
 
         Returns:
             Generated text
+
+        Raises:
+            LLMIncompleteError: The reply is empty or was cut off
         """
         messages = []
         if system:
@@ -383,9 +392,17 @@ class LLMClient:
             max_tokens=max_tokens,
         )
 
-        if response.choices:
-            return response.choices[0].message.content or ""
-        return ""
+        choice = response.choices[0] if response.choices else None
+        content = (choice.message.content if choice else None) or ""
+        # Reasoning tokens count toward max_tokens, so a thinking model can run
+        # out before it writes any (or all) of its answer.
+        if choice and choice.finish_reason == "length":
+            raise LLMIncompleteError(
+                f"{model} hit its token limit (max_tokens={max_tokens})"
+            )
+        if not content.strip():
+            raise LLMIncompleteError(f"{model} returned an empty reply")
+        return content
 
     async def __aenter__(self) -> "LLMClient":
         """Async context manager entry."""

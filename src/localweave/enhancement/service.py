@@ -29,6 +29,7 @@ from localweave.enhancement.llm_client import (
     LLMConfig,
     LLMConnectionError,
     LLMError,
+    LLMIncompleteError,
 )
 from localweave.resilience import (
     CircuitBreaker,
@@ -409,11 +410,15 @@ class EnhancementService:
         effective_privacy: PrivacyLevel,
         client_name: str | None,
         llm_error: str,
+        model_prompt: str | None = None,
     ) -> EnhancementResult:
         """Attempt cloud enhancement when LLM server fails.
 
         Only proceeds if privacy level permits cloud processing
         and the cloud client is available and healthy.
+
+        ``model_prompt`` is the budget-truncated text to send; ``prompt`` is
+        the full original, returned if the fallback fails.
         """
         # Gate: privacy must allow cloud
         if effective_privacy == PrivacyLevel.LOCAL_ONLY:
@@ -447,7 +452,7 @@ class EnhancementService:
         try:
             enhanced = await self._cloud_client.generate_from_prompt(
                 model=cloud_model,
-                prompt=prompt,
+                prompt=model_prompt or prompt,
                 system=rule.system_prompt,
                 temperature=rule.temperature,
                 max_tokens=rule.max_tokens,
@@ -471,7 +476,10 @@ class EnhancementService:
             )
 
         except Exception as e:
-            self._cloud_circuit_breaker.record_failure(e)
+            if isinstance(e, LLMIncompleteError):
+                self._cloud_circuit_breaker.record_success()
+            else:
+                self._cloud_circuit_breaker.record_failure(e)
             logger.warning(f"Cloud fallback failed: {e}")
             return EnhancementResult(
                 original=prompt, enhanced=prompt,
@@ -540,6 +548,20 @@ class EnhancementService:
                     privacy_level=effective_privacy,
                 )
 
+        # Apply token budget: the model may get a shortened copy, but every
+        # fallback below returns the full original prompt.
+        budget = TokenBudget(
+            model=rule.model,
+            max_response_tokens=rule.max_tokens or 500,
+            system_prompt=rule.system_prompt,
+        )
+        model_prompt, was_truncated = budget.truncate(prompt)
+        if was_truncated:
+            logger.debug(
+                "Prompt truncated for model=%s budget=%d tokens client=%s",
+                rule.model, budget.available_for_input, client_name,
+            )
+
         # Check circuit breaker
         try:
             self._circuit_breaker.check()
@@ -548,26 +570,14 @@ class EnhancementService:
             return await self._try_cloud_fallback(
                 prompt, rule, effective_privacy, client_name,
                 f"LLM circuit breaker open, retry in {e.retry_after:.0f}s",
-            )
-
-        # Apply token budget — truncate if prompt exceeds what the model needs
-        budget = TokenBudget(
-            model=rule.model,
-            max_response_tokens=rule.max_tokens or 500,
-            system_prompt=rule.system_prompt,
-        )
-        prompt, was_truncated = budget.truncate(prompt)
-        if was_truncated:
-            logger.debug(
-                "Prompt truncated for model=%s budget=%d tokens client=%s",
-                rule.model, budget.available_for_input, client_name,
+                model_prompt,
             )
 
         # Call LLM server
         try:
             enhanced = await self._llm.generate_from_prompt(
                 model=rule.model,
-                prompt=prompt,
+                prompt=model_prompt,
                 system=rule.system_prompt,
                 temperature=rule.temperature,
                 max_tokens=rule.max_tokens,
@@ -594,11 +604,23 @@ class EnhancementService:
                 provider="llm",
             )
 
+        except LLMIncompleteError as e:
+            # The server is healthy; only this reply is unusable.
+            self._circuit_breaker.record_success()
+            logger.warning("Enhancement skipped, using original prompt: %s", e)
+            return EnhancementResult(
+                original=prompt,
+                enhanced=prompt,
+                error=str(e),
+                privacy_level=effective_privacy,
+            )
+
         except LLMConnectionError as e:
             self._circuit_breaker.record_failure(e)
             logger.warning("LLM connection failed: %s", e)
             return await self._try_cloud_fallback(
                 prompt, rule, effective_privacy, client_name, str(e),
+                model_prompt,
             )
 
         except LLMError as e:
@@ -606,6 +628,7 @@ class EnhancementService:
             logger.error("LLM error: %s", e)
             return await self._try_cloud_fallback(
                 prompt, rule, effective_privacy, client_name, str(e),
+                model_prompt,
             )
 
         except Exception as e:
@@ -613,6 +636,7 @@ class EnhancementService:
             logger.exception(f"Unexpected error during enhancement: {e}")
             return await self._try_cloud_fallback(
                 prompt, rule, effective_privacy, client_name, str(e),
+                model_prompt,
             )
 
     async def get_stats(self) -> dict[str, Any]:
