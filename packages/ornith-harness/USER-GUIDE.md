@@ -139,9 +139,9 @@ reports land in `evals/results/`. Exit code non-zero if any task fails.
 
 ## Skills
 
-Three global skills mirror this protocol for agents that call the tools
-directly (installed by `./install.sh` into `~/.claude/skills` +
-`~/.agents/skills` as symlinks):
+Three project skills mirror this protocol for agents that call the tools
+directly. `.agents/skills/` in this repo links to them; nothing is installed
+globally:
 
 - `ornith-memory` — prior decisions first, verify facts, write back conclusions only
 - `ornith-rag` — conceptual/code questions with citations; RAG wins on facts

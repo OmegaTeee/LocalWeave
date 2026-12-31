@@ -57,12 +57,12 @@ are printed, never auto-run. Full walkthrough: [USER-GUIDE.md](USER-GUIDE.md).
 ## Skills
 
 `skills/` holds three agent skills mirroring the harness protocol —
-`ornith-memory`, `ornith-rag`, `ornith-docs` — for Claude Code / OpenCode
-agents that call the underlying tools directly.
+`ornith-memory`, `ornith-rag`, `ornith-docs` — for agents that call the
+underlying tools directly. `.agents/skills/` at the repo root links to them, so
+they load only in this project and are not copied into global agent folders.
 
 ## Install
 
 ```zsh
-./install.sh   # symlinks skills into ~/.claude/skills + ~/.agents/skills,
-               # and harness.py to ~/.local/bin/ornith-harness
+./install.sh   # links harness.py to ~/.local/bin/ornith-harness
 ```
