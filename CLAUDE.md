@@ -39,7 +39,7 @@ First-time setup also copies `.env.example` to `.env`, and the `configs/*.exampl
 
 A behavior change to tool dispatch may be needed on both paths.
 
-**Prompt enhancement.** `/llm/enhance` and `/v1/chat/completions` / `/v1/responses` share `EnhancementService`. On `/v1/`, only the last user message is rewritten, and only if the client's API key has `enhance` set. Failures pass the original prompt through instead of failing the request. The `OrchestratorAgent` (intent classification) is reached only through `/llm/orchestrate`; `/v1/` does not use it.
+**Prompt enhancement.** `/llm/enhance` and `/v1/chat/completions` / `/v1/responses` share `EnhancementService`. On `/v1/`, only the last user message is rewritten, and only if the client's API key has `enhance` set. Failures, empty or cut-off replies, and prompts over the token budget pass the original prompt through instead of failing the request. Callers that want a summary rather than a rewrite pass `shorten_long=True`. The `OrchestratorAgent` (intent classification) is reached only through `/llm/orchestrate`; `/v1/` does not use it.
 
 Per-client rules live in `configs/enhancement-rules.json` and merge over `default`. In `model_profiles`, the loader accepts only objects such as `{"coder": {"model": "qwen3-coder"}}` and silently skips plain strings. Use aliases from `packages/llama-router/presets.ini`. A client's own `model_profile` is resolved, but one set on `default` is not, so `default` needs an explicit `model`.
 

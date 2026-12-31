@@ -330,6 +330,7 @@ def create_memory_router(
                     result = await enhancement.enhance(
                         prompt,
                         client_name="system",
+                        shorten_long=True,
                     )
                     summary = result.enhanced
                 except Exception as e:

@@ -68,7 +68,7 @@ async def test_empty_or_cut_off_reply_keeps_original(svc, reply):
 async def test_long_prompt_falls_back_to_full_text(svc, outcome):
     svc._llm.chat_completion = AsyncMock(**outcome)
     prompt = "word " * 6000
-    result = await svc.enhance(prompt, "c")
+    result = await svc.enhance(prompt, "c", shorten_long=True)
     assert result.original == prompt
     assert result.enhanced == prompt
     sent = svc._llm.chat_completion.call_args.kwargs["messages"][-1]["content"]
@@ -82,7 +82,19 @@ async def test_cloud_reply_cut_off_keeps_original(svc):
     svc._cloud_client = AsyncMock()
     svc._cloud_client.generate_from_prompt = AsyncMock(side_effect=LLMError("cut"))
     prompt = "word " * 6000
-    result = await svc.enhance(prompt, "c")
+    result = await svc.enhance(prompt, "c", shorten_long=True)
     assert result.enhanced == prompt
     sent = svc._cloud_client.generate_from_prompt.call_args.kwargs["prompt"]
     assert len(sent) < len(prompt)
+
+
+async def test_long_prompt_is_not_rewritten(svc):
+    svc._llm.chat_completion = AsyncMock(return_value=_reply("Short rewrite."))
+    prompt = "word " * 6000
+    result = await svc.enhance(prompt, "c")
+    assert result.enhanced == prompt
+    assert result.error == "Prompt too long to enhance"
+    svc._llm.chat_completion.assert_not_awaited()
+
+    result = await svc.enhance(prompt, "c", shorten_long=True)
+    assert result.enhanced == "Short rewrite."

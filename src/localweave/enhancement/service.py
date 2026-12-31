@@ -493,6 +493,7 @@ class EnhancementService:
         client_name: str | None = None,
         bypass_cache: bool = False,
         privacy_override: PrivacyLevel | None = None,
+        shorten_long: bool = False,
     ) -> EnhancementResult:
         """
         Enhance a prompt using LLM server.
@@ -510,6 +511,10 @@ class EnhancementService:
             client_name: Client identifier for rule lookup
             bypass_cache: Skip cache lookup
             privacy_override: Header-based privacy downgrade
+            shorten_long: Send a shortened copy of a prompt over the token
+                budget. By default such prompts are returned unchanged, since
+                a rewrite of part of a message would drop the rest. Use only
+                when the reply doesn't replace the prompt (e.g. summaries).
 
         Returns:
             EnhancementResult with enhanced prompt
@@ -531,6 +536,26 @@ class EnhancementService:
                 privacy_level=effective_privacy,
             )
 
+        # Apply token budget. Any shortened copy goes only to the model; every
+        # fallback below returns the full original prompt.
+        budget = TokenBudget(
+            model=rule.model,
+            max_response_tokens=rule.max_tokens or 500,
+            system_prompt=rule.system_prompt,
+        )
+        model_prompt, was_truncated = budget.truncate(prompt)
+        if was_truncated and not shorten_long:
+            logger.info(
+                "Enhancement skipped, prompt too long: %d chars (limit %d) client=%s",
+                len(prompt), budget.available_chars, client_name,
+            )
+            return EnhancementResult(
+                original=prompt,
+                enhanced=prompt,
+                error="Prompt too long to enhance",
+                privacy_level=effective_privacy,
+            )
+
         # Check cache (unless bypassed)
         if not bypass_cache:
             cached = await self._cache.get_enhanced(
@@ -547,20 +572,6 @@ class EnhancementService:
                     cached=True,
                     privacy_level=effective_privacy,
                 )
-
-        # Apply token budget: the model may get a shortened copy, but every
-        # fallback below returns the full original prompt.
-        budget = TokenBudget(
-            model=rule.model,
-            max_response_tokens=rule.max_tokens or 500,
-            system_prompt=rule.system_prompt,
-        )
-        model_prompt, was_truncated = budget.truncate(prompt)
-        if was_truncated:
-            logger.debug(
-                "Prompt truncated for model=%s budget=%d tokens client=%s",
-                rule.model, budget.available_for_input, client_name,
-            )
 
         # Check circuit breaker
         try:
