@@ -69,6 +69,8 @@ class EnhancementRulesStore:
         merged = await self.get_client_rule(client_name)
         profile_name = merged.get("model_profile")
         model = profiles.get(profile_name) if profile_name else None
+        if isinstance(model, dict):
+            model = model.get("model")
         return {
             "client": client_name,
             "model_profile": profile_name,
