@@ -38,7 +38,8 @@ XDG-style layout on the reference machine:
 | Concern | Location |
 | --- | --- |
 | Code + config (deploy clone) | `~/.local/share/localweave` (`configs/`, `.env` at its root; canonical git repo may live elsewhere) |
-| Runtime data/state (SQLite DBs, audit log, RAG data) | `~/.local/state/localweave` (`DATA_DIR`, set as an absolute path in the deploy `.env`; `Settings` falls back to `~/.localweave` and does not expand `~`) |
+| Runtime data/state (SQLite DBs, audit log) | `~/.local/state/localweave` (`DATA_DIR`, set as an absolute path in the deploy `.env`; `Settings` falls back to `~/.localweave` and does not expand `~`) |
+| RAG index + proposals | `~/.localweave/rag` (independent of `DATA_DIR`; to move it, set `RAG_DATA_DIR` in the `qwenstack-rag` entry of `configs/mcp-servers.json`) |
 | Llama runtime staging + logs | `~/.llama-router` (model symlinks, logs; scripts symlinked from `packages/llama-router/`, `presets.ini` rendered from it with `${HOME}` expanded) |
 | Core router | launchd `com.localweave.router`, port **9100** (`launchd/install.zsh`) |
 | Llama router | launchd `com.localweave.llama-router`, port **9180** (`packages/llama-router/install-links.zsh`) |

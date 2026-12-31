@@ -1,50 +1,57 @@
 ---
-title: Local Gwen3 RAG Stack
-author: IshaanLabs
-draft: false
-description: End-to-End Wikipedia QA with Qwen-Powered Retrieval-Augmented Generation
-version: 1.0.0
-link: https://github.com/IshaanLabs/QwenStack-RAG--Qwen3--Embeddings--Reranker
-tags: [llm, agentic, local]
+title: LocalWeave RAG
+description: Local semantic search over a repository, with cited answers
 ---
 
 ## Overview
 
-`rag` contains **IshaanLabs/QwenStack-RAG**, a framework for turning local AI into an agentic system by integrating retrieval-augmented generation (RAG), embeddings, and re-ranking.
+`localweave-rag` answers questions about a repository from its actual files. It runs locally as an on-demand MCP server (`qwenstack-rag` in `configs/mcp-servers.json`). The design is based on [QwenStack-RAG](https://github.com/IshaanLabs/QwenStack-RAG--Qwen3--Embeddings--Reranker).
 
-The stack grounds model answers in a project's actual code rather than relying on pre-training, and manages context so the model receives only the most relevant retrieved chunks. Key behaviors:
+## How it works
 
-- **Deep codebase understanding:** retrieval reads related files across modules rather than only the current file.
-- **Context compression:** the re-ranker feeds the main LLM only the most critical chunks.
-- **Grounding and factuality:** answers are cited from the project's code.
-- **Task decomposition:** prompts can chain planning, execution, and re-ranking steps.
+1. **Sync:** lists the files git tracks, then re-indexes the ones that changed.
+2. **Chunk:** splits Python by function and class, Markdown by heading, and JSON by top-level key. Other files are split into overlapping windows of lines.
+3. **Embed:** `Qwen/Qwen3-Embedding-0.6B` turns each chunk into a vector, stored in ChromaDB.
+4. **Search:** fetches the 20 nearest chunks, and `Qwen/Qwen3-Reranker-0.6B` picks the best 5.
+5. **Answer** (`rag_ask` only): sends those chunks to Ornith through the router's `/v1` API and returns a cited answer.
 
-## Components
+Search is by meaning only; there is no keyword (BM25) search. For an exact name, use a code search tool.
 
-The stack is a RAG pipeline built around Qwen's capabilities:
+Only tracked text files up to 1 MB are indexed. `.env*` files (except `.env.example`) and `*.local.json` are always skipped, as are folders named `data` or `logs`.
 
-1. **Embeddings (Qwen Embeddings):** Convert code, documentation, and chat history into dense numerical vectors representing the meaning of the content. When a question is asked, the system searches the entire codebase for semantically similar chunks rather than only the last 4096 tokens.
+## Tools
 
-2. **Retriever (Qwen-based):** Uses the embeddings to find the most relevant documents or code snippets from the indexed knowledge base for a given query.
+| MCP tool | Purpose |
+| --- | --- |
+| `rag_search` | Matching chunks with path, lines and score |
+| `rag_ask` | Cited answer written by Ornith |
+| `rag_sync` | Update the index, or rebuild it with `full` |
+| `rag_status` | Paths, models, file count and last sync |
+| `rag_propose_change` | Save a proposed diff without applying it |
 
-3. **Re-Ranker (Advanced):** Basic retrieval (such as cosine similarity) may return many documents, but only a few are useful. The re-ranker takes the top K retrieved chunks and scores them for relevance, typically with a smaller model or a cross-encoder, before the main LLM generates an answer.
+The `ragctl` command offers `sync`, `status`, `models ensure`, `proposal show` and `apply`.
 
-4. **Orchestrator (Agent Core):** Ties the stages together in the flow: Query → Retrieve → Re-Rank → Context → LLM Generation. It ensures the LLM receives only the most relevant retrieved context.
+**Known limitation:** proposals may only touch paths under a top-level `rag/` folder, a rule from the old repo layout. The package now lives in `packages/rag/`, so diffs to existing files are rejected.
 
-## How it fits the local LocalWeave router
+## Configuration
 
-The stack is designed to run alongside a local Qwen setup:
+RAG does not read the router's `.env` or use its `DATA_DIR`. Settings are `RAG_*` environment variables, defined in `localweave_rag/config.py` and normally set in the server's `env` block in `configs/mcp-servers.json`.
 
-1. **Local LLM:** Run the local model via `llama.cpp` or `vllm`.
-2. **Local Embeddings:** Use Qwen Embeddings locally to index code.
-3. **Local Re-Ranker:** Run a smaller re-ranker locally for speed.
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `RAG_REPO_ROOT` | current folder | Repository to index. Under the router, this is the deployed clone, so uncommitted or undeployed work is not indexed |
+| `RAG_DATA_DIR` | `~/.localweave/rag` | Index and proposals. Give each repository its own folder |
+| `RAG_LOCALWEAVE_URL` | `http://127.0.0.1:9100/v1` | Used by `rag_ask` and `rag_propose_change` |
+| `RAG_LOCALWEAVE_TOKEN` | empty | Client API key; keep it in the keyring |
+| `RAG_ORNITH_MODEL` | `ornith-1.5-9b` | Set to `ornith` for the llama router |
+| `RAG_ORNITH_SKIP_LMS_LOAD` | `false` | Set to `true` with the llama router, which loads models itself. Otherwise RAG tries to load Ornith with LM Studio |
 
-The flow is:
+## Setup and tests
 
-`User Query` → `Local Embedding Model` → `Local Vector DB` → `Re-Ranker` → `Local LLM` → `Final Answer`
+RAG needs torch and sentence-transformers, so it installs separately from the core package:
 
-## Status and next steps
-
-- **Start small:** Index one module or directory rather than an entire monorepo.
-- **Chunking strategy:** Use semantic chunking (splitting by function or class) rather than fixed character counts.
-- **Hybrid retrieval:** Combine vector search with keyword search (BM25).
+```bash
+pip install -e packages/rag pytest pytest-asyncio
+pytest packages/rag/tests              # CI does not run these
+RAG_LIVE=1 pytest packages/rag/tests   # also uses the real models
+```
