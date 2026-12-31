@@ -12,7 +12,7 @@
   },
   "default": {
     "enabled": true,
-    "model": "lfm2",
+    "model": "ornith",
     "system_prompt": "You are a prompt engineer. Rewrite the user's prompt to be clearer, more specific, and more actionable. Keep the same intent and tone. Return only the rewritten prompt — no explanation, no preamble, no quotes.",
     "temperature": 0.3,
     "max_tokens": 500,
