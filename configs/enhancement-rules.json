@@ -1,43 +1,102 @@
 {
   "model_profiles": {
-    "daemon": { "model": "lfm2" },
-    "coder": { "model": "qwopus" },
-    "instruct": { "model": "ornith" }
-  },
-  "default": {
-    "model": "ornith",
-    "system_prompt": "Refine and clarify the user's prompt while preserving all technical intent, constraints, and code identifiers.",
-    "temperature": 0.3,
-    "max_tokens": 1024,
-    "privacy_level": "local_only",
-    "tool_profile": {
-      "disclosure": "full",
-      "tier1_servers": []
+    "daemon": {
+      "model": "lfm2"
+    },
+    "coder": {
+      "model": "qwopus"
+    },
+    "instruct": {
+      "model": "ornith"
     }
   },
+  "default": {
+    "enabled": true,
+    "model": "lfm2",
+    "system_prompt": "You are a prompt engineer. Rewrite the user's prompt to be clearer, more specific, and more actionable. Keep the same intent and tone. Return only the rewritten prompt — no explanation, no preamble, no quotes.",
+    "temperature": 0.3,
+    "max_tokens": 500,
+    "privacy_level": "local_only"
+  },
   "clients": {
-    "claude-desktop": {
-      "privacy_level": "local_only",
-      "model_profile": "instruct",
-      "tool_profile": {
-        "disclosure": "progressive",
-        "tier1_servers": ["memory", "sequential-thinking"]
-      }
-    },
-    "vscode": {
-      "privacy_level": "local_only",
-      "model_profile": "coder",
-      "tool_profile": {
-        "disclosure": "progressive",
-        "tier1_servers": ["memory", "context7"]
-      }
-    },
     "system": {
       "system_prompt": "You are a concise technical summarization assistant. Keep summaries factual and under 200 words.",
       "temperature": 0.2,
       "max_tokens": 512,
       "privacy_level": "local_only",
       "model_profile": "daemon"
+    },
+    "claude-desktop": {
+      "enabled": false,
+      "model": "lfm2",
+      "tool_profile": {
+        "disclosure": "progressive",
+        "tier1_servers": ["sequential-thinking", "context7", "memory"]
+      },
+      "system_prompt": "You are a prompt engineer. Rewrite the user's prompt to be clearer, more specific, and better structured for a reasoning AI. Use Markdown where helpful. Keep the same intent. Return only the rewritten prompt — no explanation, no preamble.",
+      "temperature": 0.3,
+      "max_tokens": 600,
+      "privacy_level": "local_only"
+    },
+    "claude-code": {
+      "enabled": false,
+      "model": "lfm2",
+      "model_profile": "coder",
+      "tool_profile": {
+        "disclosure": "progressive",
+        "tier1_servers": ["sequential-thinking", "context7", "memory"]
+      },
+      "system_prompt": "You are a prompt engineer for coding tasks. Rewrite the user's prompt to be more precise and actionable for a code-generation AI. Include relevant context like language, framework, or file paths if implied. Return only the rewritten prompt — no explanation.",
+      "temperature": 0.2,
+      "max_tokens": 600,
+      "privacy_level": "local_only"
+    },
+    "codex": {
+      "enabled": false,
+      "model": "lfm2",
+      "model_profile": "coder",
+      "tool_profile": {
+        "disclosure": "progressive",
+        "tier1_servers": ["desktop-commander", "context7", "memory"]
+      },
+      "system_prompt": "You are a prompt engineer for coding tasks. Rewrite user's prompt be more precise actionable for a code-generation AI. Include relevant context like language, framework, file paths if implied. Return only rewritten prompt — no explanation.",
+      "temperature": 0.2,
+      "max_tokens": 600,
+      "privacy_level": "local_only"
+    },
+    "vscode": {
+      "enabled": false,
+      "model": "lfm2",
+      "model_profile": "coder",
+      "tool_profile": {
+        "disclosure": "progressive",
+        "tier1_servers": ["sequential-thinking", "context7", "memory"]
+      },
+      "system_prompt": "You are a prompt engineer for coding tasks. Rewrite the user's prompt to be more precise and actionable for a code-generation AI. Be concise. Return only the rewritten prompt — no explanation, no preamble.",
+      "temperature": 0.2,
+      "max_tokens": 500,
+      "privacy_level": "local_only"
+    },
+    "lm-studio": {
+      "enabled": false,
+      "model": "lfm2",
+      "system_prompt": "Rewrite the user's prompt to be clearer, more specific, and action-oriented for a tool-capable chat model. When the prompt implies web research, name the URL directly. When it implies file operations, name the file path directly. When it implies library docs, name the library directly. Do not list these as templates or examples in the output — fill them in. Do not name specific tool names. Preserve conversational tone. Return only the rewritten prompt — no explanation, no preamble.",
+      "temperature": 0.3,
+      "max_tokens": 600,
+      "privacy_level": "local_only"
+    },
+    "opencode": {
+      "enabled": false,
+      "model": "lfm2",
+      "tool_profile": {
+        "disclosure": "progressive",
+        "tier1_servers": ["sequential-thinking", "context7", "memory"]
+      },
+      "system_prompt": "You are a prompt engineer for terminal-based coding tasks. Rewrite the user's prompt to be precise and actionable for a code-generation AI with Git integration. Include relevant context like language, framework, file paths, or Git operations if implied. Return only the rewritten prompt — no explanation.",
+      "temperature": 0.2,
+      "max_tokens": 600,
+      "privacy_level": "local_only"
     }
-  }
+  },
+  "fallback_chain": ["qwen-mtp", "qwopus", "ornith", "lfm2", null]
 }
