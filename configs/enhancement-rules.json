@@ -97,6 +97,5 @@
       "max_tokens": 600,
       "privacy_level": "local_only"
     }
-  },
-  "fallback_chain": ["qwen-mtp", "qwopus", "ornith", "lfm2", null]
+  }
 }
