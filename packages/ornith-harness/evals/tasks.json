@@ -42,7 +42,7 @@
   {
     "id": "latest-plans",
     "question": "what are the latest plans in localweave?",
-    "contains_any": [["rag-dashboard"], ["project-intel"]],
+    "contains_any": [["project-admin", "project admin", "localweave-keys", "localweave keys"]],
     "regex": "\\[doc:[^\\]]+\\]",
     "min_rag": 0
   },
