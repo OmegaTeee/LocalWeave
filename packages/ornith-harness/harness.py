@@ -35,6 +35,10 @@ ORNITH_MODEL = os.environ.get("ORNITH_MODEL", "ornith")
 # cli-coder caps one model call at CLI_CODER_DRAFT_TIMEOUT; wait a little
 # longer than that so the server's own (clearer) timeout error wins.
 DRAFT_TIMEOUT = float(os.environ.get("CLI_CODER_DRAFT_TIMEOUT", "1500")) + 60
+# Ornith's reasoning counts toward max_tokens, so leave room for it on top of
+# the answer. An empty or cut-off answer is retried once with RETRY_MAX_TOKENS.
+ASK_MAX_TOKENS = 4000
+RETRY_MAX_TOKENS = 6000
 DEFAULT_WORKDIR = os.environ.get(
     "ORNITH_HARNESS_WORKDIR", str(Path(__file__).resolve().parents[2])
 )
@@ -271,7 +275,9 @@ def doc_summaries(workdir: str, docs: list, limit: int = 3) -> None:
             log(f"doc summary skipped for {path}: {exc}")
 
 
-def ornith_chat(system: str, user: str, max_tokens: int = 1500, timeout: float = 300) -> str:
+def ornith_chat(system: str, user: str, max_tokens: int = ASK_MAX_TOKENS,
+                timeout: float = 300) -> tuple[str, bool]:
+    """Return (answer, cut_off); cut_off means it hit max_tokens."""
     out = http_json("POST", f"{ROUTER_URL}/v1/chat/completions", {
         "model": ORNITH_MODEL,
         "messages": [{"role": "system", "content": system},
@@ -279,7 +285,33 @@ def ornith_chat(system: str, user: str, max_tokens: int = 1500, timeout: float =
         "temperature": 0.3,
         "max_tokens": max_tokens,
     }, timeout=timeout)
-    return (out["choices"][0]["message"].get("content") or "").strip()
+    choice = out["choices"][0]
+    answer = (choice["message"].get("content") or "").strip()
+    return answer, choice.get("finish_reason") == "length"
+
+
+def synthesize(user_prompt: str, max_tokens: int) -> tuple[str, bool]:
+    """Ask Ornith, retrying once if the call fails or the answer is unusable.
+
+    Raises only if both calls fail. Keeps the first answer, even a cut-off
+    one, when the retry gives nothing better.
+    """
+    try:
+        answer, cut_off = ornith_chat(SYSTEM_PROMPT, user_prompt, max_tokens)
+    except Exception as exc:
+        log(f"synthesis failed ({exc}); retrying")
+        return ornith_chat(SYSTEM_PROMPT, user_prompt, max_tokens)
+    if answer and not cut_off:
+        return answer, False
+    retry_tokens = max(RETRY_MAX_TOKENS, max_tokens * 3 // 2)
+    log(f"answer {'cut off' if cut_off else 'empty'} at max_tokens={max_tokens}; "
+        f"retrying with {retry_tokens}")
+    try:
+        retry, retry_cut_off = ornith_chat(SYSTEM_PROMPT, user_prompt, retry_tokens)
+    except Exception as exc:
+        log(f"retry failed ({exc})")
+        return answer, cut_off
+    return (retry, retry_cut_off) if retry else (answer, cut_off)
 
 
 def ornith_loaded() -> bool | None:
@@ -967,26 +999,20 @@ def cmd_ask(args) -> int:
     user_prompt = f"Question: {query}\n\n{evidence}\n\nAnswer using only the evidence above, with citations."
     log(f"synthesizing with {ORNITH_MODEL} (loaded={ornith_loaded()})")
     try:
-        answer = ornith_chat(SYSTEM_PROMPT, user_prompt, max_tokens=args.max_tokens)
+        answer, cut_off = synthesize(user_prompt, args.max_tokens)
     except Exception as exc:
-        log(f"synthesis failed ({exc}); retrying with reduced max_tokens")
-        try:
-            answer = ornith_chat(SYSTEM_PROMPT, user_prompt, max_tokens=700)
-        except Exception as exc2:
-            print(f"synthesis failed: {exc2}", file=sys.stderr)
-            print(f"evidence gathered (memory={len(memory_items)}, rag={len(rag_hits)}, "
-                  f"transcripts={len(transcripts)} chars, docs={len(docs)}); retry the ask",
-                  file=sys.stderr)
-            return 1
-    if not answer:
-        try:
-            answer = ornith_chat(SYSTEM_PROMPT, user_prompt, max_tokens=1000)
-        except Exception:
-            pass
+        print(f"synthesis failed: {exc}", file=sys.stderr)
+        print(f"evidence gathered (memory={len(memory_items)}, rag={len(rag_hits)}, "
+              f"transcripts={len(transcripts)} chars, docs={len(docs)}); retry the ask",
+              file=sys.stderr)
+        return 1
+    if answer and cut_off:
+        log("WARNING: the answer is cut off; try a higher --max-tokens")
     if not answer:
         answer = "(Ornith returned an empty response; evidence was gathered — retry or check router logs.)"
     log_transcript({
         "kind": "ask", "question": query[:300], "answer_chars": len(answer),
+        "cut_off": cut_off,
         "evidence": {"memory": len(memory_items), "rag": len(rag_hits),
                      "docs": len(docs), "transcripts_chars": len(transcripts),
                      "unavailable": notes},
@@ -997,6 +1023,7 @@ def cmd_ask(args) -> int:
         print(json.dumps({
             "question": query,
             "answer": answer,
+            "cut_off": cut_off,
             "evidence": {"memory": memory_items, "rag": rag_hits, "docs": docs,
                          "transcripts": transcripts, "unavailable": notes},
         }, indent=2))
@@ -1115,7 +1142,8 @@ def main() -> int:
     p_ask.add_argument("--client", default=None, help="X-Client-ID scope (with --scoped)")
     p_ask.add_argument("--scoped", action="store_true",
                        help="scope memory search to one client (default: cross-client)")
-    p_ask.add_argument("--max-tokens", type=int, default=1500)
+    p_ask.add_argument("--max-tokens", type=int, default=ASK_MAX_TOKENS,
+                       help="limit for reasoning plus answer (default: %(default)s)")
     p_ask.add_argument("--json", action="store_true")
     p_ask.add_argument("--no-transcript", action="store_true",
                        help="skip JSONL transcript logging")
